@@ -15,7 +15,7 @@ The overseer owns scope, shared contracts, integration, and the final runnable c
 | Client/art | apps/client, rendering, UI, editor interaction | project-planning/art-and-client.md |
 | Overseer | root config, shared contracts, integration, roadmap | project-planning/session-log.md |
 
-Directories are planned, not implemented. Assign narrower ownership per task. The editor is a joint systems/client task after gameplay proves the schema.
+These directories now exist. Assign narrower ownership per task. The editor is a joint systems/client task after gameplay proves the schema. The server's LobbyModel currently contains the foundation's test placement/economy; migrate game rules into packages/simulation during milestone 2 while retaining the transport-independent boundary.
 
 ## Session practice
 

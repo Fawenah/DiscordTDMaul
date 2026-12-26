@@ -1,6 +1,6 @@
 # Art and client
 
-Owner: client/art workstream. Status: planned; no replacement client implemented.
+Owner: client/art workstream. Status: milestone 1 procedural client implemented and verified locally.
 
 ## Goals and direction
 
@@ -35,11 +35,15 @@ Editor reuses board with terrain/zone painting, markers, erase, undo/redo, valid
 
 ## Current features and next tasks
 
-None implemented; old client/assets removed.
+Implemented a Three.js orthographic isometric board with procedural terrain, walls, colored zones, spawn ring, cottage goal, and timber towers. Auto-framing, scroll zoom, reset, hover feedback, build/sell, and WebGL fallback are present. Pan, Escape-to-cancel, and detailed art are not implemented yet.
 
-- Agree cell/entity/seat state with systems/networking.
-- Build read-only procedural board and DOM lobby in milestone 1.
-- Test framing, cell picking, ownership, HUD at common desktop viewport sizes.
-- Integrate authoritative interaction before detailed art.
+The DOM UI supports create/join links, names, solo/two-seat capacity, spectators, claim/release, reservation countdowns, inherited economy, copy invitation, refresh recovery, leave/rejoin, and reconnect controls. Keyboard coordinate inputs provide board actions without pointer picking. User names render as text, not HTML. No external fonts/assets are fetched.
+
+Verified three independent browser contexts sharing the board/transferring seats; solo starts downstream; invalid placement preserves gold; refresh restores identity/assets; leave/recreate works. Tests passed against Vite and the built app. Screenshot visually inspected at 1440px width. Touch, physical-device LAN, public internet, pan, and Discord sizing remain unverified/deferred.
+
+- Complete: shared cell/entity/seat contracts, procedural board, DOM lobby, authoritative interaction.
+- Next: movement interpolation, wave/lives HUD, damage/health feedback for milestone 2.
+- Expand viewport and keyboard/touch checks; preserve readable ownership during combat.
+- Add pan/cancel behavior before detailed art, when gameplay interaction needs it.
 
 Official references checked by coordinator 2026-12-26: [scene setup](https://threejs.org/manual/pages/creating-a-scene.html), [orthographic camera](https://threejs.org/docs/pages/OrthographicCamera.html). Orthographic projection keeps apparent object size constant across depth, useful for the grid.

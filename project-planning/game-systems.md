@@ -1,6 +1,6 @@
 # Game systems and maps
 
-Owner: systems/maps workstream. Status: planned; no replacement simulation implemented.
+Owner: systems/maps workstream. Status: milestone 1 map foundation implemented; combat not started.
 
 ## Goals and rules
 
@@ -70,9 +70,13 @@ Acceptance: create a second valid map without changing simulation code, save/rel
 
 ## Current features and next tasks
 
-None implemented; reference minimap preserved.
+Implemented packages/simulation with a shared runtime validator, zone lookup, cardinal route search, and placement validation. maps/starter-glade.v1.json defines a 12x20 serial two-zone map. Validation proves every spawn route crosses the downstream zone, rejects malformed/oversized/overlapping data, and returns detached normalized data. Full tower blockage remains legal.
 
-- Milestone 1: schema, two-zone map, validator, solo coverage check.
+The server's transport-independent LobbyModel currently owns test tower placement, starting gold, and 75% sell refunds. Move gameplay economy/build rules into simulation with milestone 2. There are no enemies, movement/combat ticks, waves, lives, or breach attacks yet.
+
+Verified six map/placement tests including cardinal routing, downstream ordering, solo-zone bypass rejection, invalid topology, and legal complete blockades. Server tests additionally cover shared economy and ownership across reconnect/takeover.
+
+- Complete: schema, two-zone map, validator, solo coverage check.
 - Milestone 2: movement/leaks, placement/economy, reroute, combat/breach, waves/win/loss/reset.
 - Verify leak/reward once, rejected placement unchanged, no building over moving enemies, selling/destruction reopens routes, blocked enemies damage the correct tower.
 - Integrate networking permissions/late-join snapshots; takeover preserves exact assets.

@@ -1,6 +1,6 @@
 # Networking and multiplayer
 
-Owner: networking workstream. Status: planned; no replacement networking code implemented.
+Owner: networking workstream. Status: milestone 1 implemented and verified locally.
 
 ## Goals and stack
 
@@ -52,11 +52,16 @@ Discord later adds verified platform identity and authorized Activity-instance-t
 
 ## Current features and next tasks
 
-No replacement code exists; old networking/dependencies were removed.
+Implemented one Colyseus server, private invite-only rooms, guest sessions, per-tab resume credentials, atomic seat control, 60-second reservations, explicit release/leave, takeover, host transfer, capacity selection, runtime input validation, command deduplication, and bounded room retention. See apps/server/src/model.ts and server.ts.
 
-- Milestone 1: pin compatible server/client packages; prove rooms, reconnect, takeover with independent clients.
-- Agree runtime-validated payloads with systems/client before dependent work.
-- Document guest identity behavior, including independent-client testing without shared identity storage.
+The room sends complete snapshots on change and every 500 ms for reservation countdowns. The planned 20 Hz simulation/10 Hz gameplay delivery will arrive with combat. This milestone uses room messages rather than Schema replication. Reconnect opens a new connection with our server-issued resume credential; native SDK retries are disabled to avoid competing recovery paths.
+
+Seats preserve towers/gold; selling refunds 75%. Bounds: 12 concurrent connections, 32 rooms, 128 retained guest sessions per room. Up to 4096 unique commands per guest session are retained without eviction so old IDs cannot become executable again; reaching the cap requires leaving/rejoining. Rooms without seat controllers expire after ten minutes.
+
+Verified model tests, real WebSocket integration (including simultaneous claims and reservation-expiry takeover), and three independent browser contexts. Refresh, release, inherited assets, and shared building passed through both the dev proxy and built same-origin server. External networks have not been tested.
+
+- Complete: pinned compatible server/client packages and proved rooms/reconnect/takeover.
+- Complete: shared command contracts with runtime validation and per-tab guest identity documentation.
 - Milestone 2: integrate simulation and authoritative combat snapshots.
 - Milestone 3: deploy/test separate networks and real disconnects.
 - Milestone 5: Discord adapter/proxy mappings.
@@ -65,4 +70,4 @@ No replacement code exists; old networking/dependencies were removed.
 
 No duplicate seat owners. Spectators/stale controllers cannot build. Release/timeout takeover preserves exact assets. Refresh resumes reserved control. Late join gets current board. Repeated commands do not repeat costs/rewards. Host departure does not stop remaining players. All-controller departure pauses, then expires abandoned rooms.
 
-Official references checked by coordinator 2026-12-26: [Colyseus docs](https://docs.colyseus.io/), [ws alternative](https://github.com/websockets/ws), [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking). Pin exact compatible package APIs during the spike.
+Official references checked by coordinator 2026-12-26: [Colyseus docs](https://docs.colyseus.io/), [ws alternative](https://github.com/websockets/ws), [Discord networking](https://docs.discord.com/developers/activities/development-guides/networking). Compatible package versions are pinned in package.json/package-lock.json; verify API changes before upgrades.

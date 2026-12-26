@@ -1,6 +1,6 @@
 # Decisions and open questions
 
-Recorded 2026-12-26. Browser-first delivery is user confirmed. Other defaults are recommendations ready for implementation and playtesting.
+Recorded 2026-12-26. Browser-first delivery is user confirmed. Grid, stack, seat ownership, first map, and procedural presentation defaults are now implemented in milestone 1; combat/content defaults remain planned.
 
 | Topic | Baseline | Reason |
 | --- | --- | --- |
