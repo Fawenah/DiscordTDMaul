@@ -2,8 +2,8 @@ import express from "express";
 import { createServer } from "http";
 import { Server } from "@colyseus/core";
 import { WebSocketTransport } from "@colyseus/ws-transport";
-import { MyGameRoom } from "./rooms/MyGameRoom.js"; // Ensure you have this room defined
-import { ROOM_NAME } from "../shared/constants.js";
+import { MyGameRoom } from "../rooms/MyGameRoom.js"; // Ensure you have this room defined
+import { ROOM_NAME } from "../../shared/constants.js";
 
 const app = express();
 const server = createServer(app);

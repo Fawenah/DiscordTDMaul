@@ -4,8 +4,10 @@
     "main": "index.ts",
     "type": "module",
     "scripts": {
-        "start": "ts-node index.ts"
-    },
+        "start": "ts-node src/index.ts",
+        "build": "tsc"
+      }
+    ,
     "dependencies": {
         "@colyseus/core": "^0.16.16",
         "@colyseus/schema": "^3.0.33",
