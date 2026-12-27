@@ -4,18 +4,22 @@ Status: milestones 0–2 complete. Stage 2.1 tower variety, cards, automatic tim
 
 ## Product target
 
-Interim map authoring implemented (2026-12-27): `npm run maps:convert` translates spreadsheet exports from `maps/rawMaps/*.txt` into validated JSON assets. Fork in the Road supplies a six-seat/six-spawn fixture. The visual editor remains planned. Before registering that fixture for play, extend the current two-seat transport/UI and first-spawn wave emission; conversion alone does not provide expanded multiplayer support.
+Pre-playtest content increment (2026-12-27): tower cards show compact affected-type stat previews; fifteen waves progress through Meadow, Mosswood and Emberfall. Five ground species introduce speed, direct-hit armor, regeneration and slow resistance, with bosses at 5/10/15. Wave briefing and a monsters checkpoint support short testing. Mechanics and UI have targeted coverage; fifteen-wave balance remains a real-player playtest task.
+
+Game interface pass implemented (2026-12-27), before remote playtesting: viewport-sized board, compact status/gold HUD, bottom build/inventory dock, contextual inspection and selling, and native overlay menus for seats/invitations, evolutions, upgrades, help and grid tools. Reward cards can be hidden and reopened while their server deadline continues. Next remains milestone 3: prepare remote delivery and test with real players; visual map editing and Discord follow later.
+
+Interim map authoring implemented (2026-12-27): `npm run maps:convert` translates zero-based spreadsheet exports from `maps/rawMaps/*.txt` into validated JSON assets. Fork in the Road is registered and playable with one through six seats and six spawns. Transport/UI support map-defined capacities up to nine, with distinct seat colours and takeover. Wave populations rotate across entrances and retain assigned goals. The visual editor remains planned; six-seat balance and remote playtesting remain unverified.
 
 Friends follow a browser link, occupy map seats or spectate, build mazes in their zones, and defend a shared village. Replacement players inherit abandoned defenses and economy. The same game later runs inside Discord.
 
-The implemented game has two seats, four base tower types, eleven waves including bosses at 5 and 10, shared lives, final-hit gold plus completion bonuses, breach attacks, and victory/defeat. Stage 2.1 adds per-seat seeded card drafts, rarity tiers plus one rare legendary bounty card, ten-second automatic intermissions, direct inventory controls, and eight ability evolutions with seat-owned prerequisites. Tower durability rewards are removed and blockades rapidly lose towers. See [run progression](run-progression.md). Next is feel/balance using short checkpoints and remote playtesting; map creation and Discord delivery follow separately.
+The implemented game has map-supported capacities up to six shipped seats, four upgradeable tower types plus Walls, fifteen themed waves including bosses at 5, 10 and 15, shared lives, final-hit gold plus completion bonuses, breach attacks, and victory/defeat. Stage 2.1 adds per-seat seeded card drafts, rarity tiers plus one rare legendary bounty card, ten-second automatic intermissions, direct inventory controls, and eight ability evolutions with seat-owned prerequisites. Tower durability rewards are removed and blockades rapidly lose towers. See [run progression](run-progression.md). Next is feel/balance using short checkpoints and remote playtesting; map creation and Discord delivery follow separately.
 
 | Milestone | Deliverable | Exit check |
 | --- | --- | --- |
 | 0 — Complete: reset/plan | Remove prototype, document architecture/ownership | Old source/dependencies gone, reference retained, plans agree |
 | 1 — Complete: multiplayer foundation | Fresh workspace, browser lobby, rooms/seats | Verified two clients/third spectator, refresh/reconnect/takeover |
 | 2 — Complete: playable defense | Isometric map, build/sell, combat, waves, lives, breach | Solo/two-seat win/loss, combat reconnect/takeover, rematch verified |
-| 2.1 — Implemented: run variety | Four towers, tiered cards, ability evolutions and prerequisite chains, items, automatic waves | Targeted ability/economy/permission checks and short two-boss UI chain verified; full eleven-wave balance remains a playtest task |
+| 2.1 — Implemented: run variety | Four towers, tiered cards, ability evolutions and prerequisite chains, items, automatic waves | Targeted ability/economy/permission checks and short two-boss UI chain verified; full fifteen-wave balance remains a playtest task |
 | 3 — Remote playtest | Deployable service, secure public endpoint, connection errors | Separate-network players finish a match and reconnect |
 | 4 — Map creator | Paint tools, validation, JSON import/export, route preview | Create and play a second map without changing game logic |
 | 5 — Discord Activity | SDK adapter, authorized room mapping, proxy setup | Friends launch in Discord, share a room, play/reconnect |
@@ -25,7 +29,7 @@ The implemented game has two seats, four base tower types, eleven waves includin
 
 2026-12-27 follow-up: added a 5-gold Wall blocker alongside the four upgradeable towers, plus overhead slow/burn/freeze icons and matching text feedback. Wall has no attacks, upgrades or item slots and obeys normal breach rules. Protocol is now 9. Six focused checks and one short multiplayer browser scenario passed; no full-match balance claim is implied.
 
-Milestones can span sessions. Each implementation session leaves the latest completed increment runnable. End at coherent boundaries rather than trying to consume a usage allowance. The current increment is a playable eleven-wave cooperative tower defense run with seat-owned progression and cross-tower evolution chains.
+Milestones can span sessions. Each implementation session leaves the latest completed increment runnable. End at coherent boundaries rather than trying to consume a usage allowance. The current increment is a playable fifteen-wave cooperative tower defense run with seat-owned progression and cross-tower evolution chains.
 
 ## Milestone 1: delivered foundation
 

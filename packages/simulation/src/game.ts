@@ -1,5 +1,7 @@
 import {
   SIMULATION_STEP,
+  ENEMY_DEFINITIONS,
+  type EnemySpecies,
   STARTING_GOLD,
   DEFAULT_KILL_BOUNTY,
   STARTING_LIVES,
@@ -32,8 +34,15 @@ import {
 } from '@woodland/contracts';
 import { canPlaceTower, starterMap, validateMap } from './index.ts';
 import { Navigation } from './navigation.ts';
+import { DEFAULT_WAVES, validateWaveMetadata, waveSchedule, waveInfo } from './waves.ts';
+export { DEFAULT_WAVES } from './waves.ts';
 
 export interface WaveDefinition {
+  name?: string;
+  theme?: string;
+  description?: string;
+  species?: EnemySpecies;
+  mix?: { species: EnemySpecies; count: number }[];
   count: number;
   health: number;
   speed: number;
@@ -41,7 +50,13 @@ export interface WaveDefinition {
   reward: number;
   /** Gold per defeated creature, credited to the final-hit tower's seat. */
   bounty?: number;
-  boss?: { health: number; speed: number; bounty: number; leakDamage?: number };
+  boss?: {
+    species?: EnemySpecies;
+    health: number;
+    speed: number;
+    bounty: number;
+    leakDamage?: number;
+  };
 }
 export interface SimulationOptions {
   startingLives?: number;
@@ -66,44 +81,18 @@ interface LiveEnemy extends Omit<Enemy, 'speedMultiplier' | 'slowSourceId'> {
   burnSource: { seatId: number; towerId: string } | null;
   freezeImmuneTicks: number;
 }
-export const DEFAULT_WAVES: WaveDefinition[] = [
-  { count: 6, health: 22, speed: 4.5, spawnInterval: 0.65, reward: 20 },
-  { count: 9, health: 30, speed: 4.8, spawnInterval: 0.6, reward: 20 },
-  { count: 12, health: 40, speed: 5.1, spawnInterval: 0.55, reward: 20 },
-  { count: 12, health: 50, speed: 5.25, spawnInterval: 0.5, reward: 20 },
-  {
-    count: 8,
-    health: 45,
-    speed: 5.1,
-    spawnInterval: 0.55,
-    reward: 20,
-    boss: { health: 300, speed: 2.25, bounty: 20, leakDamage: 3 },
-  },
-  { count: 16, health: 60, speed: 5.4, spawnInterval: 0.5, reward: 20 },
-  { count: 18, health: 70, speed: 5.4, spawnInterval: 0.5, reward: 20 },
-  { count: 20, health: 80, speed: 5.5, spawnInterval: 0.45, reward: 20 },
-  { count: 22, health: 90, speed: 5.5, spawnInterval: 0.45, reward: 20 },
-  {
-    count: 16,
-    health: 85,
-    speed: 5.4,
-    spawnInterval: 0.5,
-    reward: 20,
-    boss: { health: 650, speed: 2.4, bounty: 35, leakDamage: 3 },
-  },
-  { count: 24, health: 100, speed: 5.6, spawnInterval: 0.4, reward: 20 },
-];
-
 /** Pure fixed-step game rules. No transport, wall clock, or renderer dependencies. */
 export class GameSimulation {
   readonly map: GameMap;
-  private count: 1 | 2;
+  private count: number;
   private options: Required<SimulationOptions>;
   private towers: BuiltTower[] = [];
   private enemies: LiveEnemy[] = [];
   private gold: number[] = [];
   private cooldowns = new Map<string, number>();
-  private navigation: Navigation | null = null;
+  private navigation = new Map<string, Navigation>();
+  private spawnCursor = 0;
+  private schedule: EnemySpecies[] = [];
   private events: CombatEvent[] = [];
   private eventId = 0;
   private entityId = 0;
@@ -124,14 +113,8 @@ export class GameSimulation {
   private burst = new Map<string, { remaining: number; ticks: number }>();
   private bountyCarry: number[] = [];
 
-  constructor(
-    map: GameMap = starterMap,
-    activeSeatCount: 1 | 2 = 1,
-    options: SimulationOptions = {},
-  ) {
+  constructor(map: GameMap = starterMap, activeSeatCount = 1, options: SimulationOptions = {}) {
     this.map = validateMap(map);
-    if (this.map.spawns.length !== 1 || this.map.goals.length !== 1)
-      throw new Error('This game version requires one spawn and one goal.');
     if (!this.map.supportedPlayerCounts.includes(activeSeatCount))
       throw new Error('Unsupported active seat count.');
     this.count = activeSeatCount;
@@ -176,18 +159,22 @@ export class GameSimulation {
       this.options.waves.length > 20
     )
       throw new Error('Invalid wave list.');
-    for (const w of this.options.waves)
+    for (const w of this.options.waves) {
+      if (!w || typeof w !== 'object') throw new Error('Invalid wave definition.');
+      validateWaveMetadata(w);
       if (
         !Number.isInteger(w.count) ||
         w.count < 1 ||
         w.count > 200 ||
         !Number.isFinite(w.health) ||
         w.health <= 0 ||
+        w.health > 100_000 ||
         !Number.isFinite(w.speed) ||
         w.speed <= 0 ||
         w.speed > 20 ||
         !Number.isFinite(w.spawnInterval) ||
         w.spawnInterval < SIMULATION_STEP ||
+        w.spawnInterval > 60 ||
         !Number.isInteger(w.reward) ||
         w.reward < 0 ||
         w.reward > 1000 ||
@@ -196,6 +183,7 @@ export class GameSimulation {
         (w.boss !== undefined &&
           (!Number.isFinite(w.boss.health) ||
             w.boss.health <= 0 ||
+            w.boss.health > 100_000 ||
             !Number.isFinite(w.boss.speed) ||
             w.boss.speed <= 0 ||
             w.boss.speed > 20 ||
@@ -208,6 +196,7 @@ export class GameSimulation {
                 w.boss.leakDamage > 100))))
       )
         throw new Error('Invalid wave definition.');
+    }
     this.initialize();
   }
   get phase() {
@@ -233,7 +222,7 @@ export class GameSimulation {
     this.enemies = [];
     this.gold = this.map.buildZones.map(() => this.options.startingGold);
     this.cooldowns.clear();
-    this.navigation = null;
+    this.navigation.clear();
     this.events = [];
     this.eventId = 0;
     this.entityId = 0;
@@ -243,6 +232,8 @@ export class GameSimulation {
     this.wave = 0;
     this.remaining = 0;
     this.spawnClock = 0;
+    this.spawnCursor = 0;
+    this.schedule = [];
     this.kills = 0;
     this.leaks = 0;
     this.simulationError = null;
@@ -258,7 +249,7 @@ export class GameSimulation {
       lastReward: null,
     }));
   }
-  setCapacity(count: 1 | 2): Outcome {
+  setCapacity(count: number): Outcome {
     if (this.phase !== 'lobby')
       return this.fail('MATCH_STARTED', 'Active seats are fixed until the next match.');
     if (!this.map.supportedPlayerCounts.includes(count))
@@ -287,6 +278,7 @@ export class GameSimulation {
   private beginWave() {
     this.wave++;
     const definition = this.options.waves[this.wave - 1];
+    this.schedule = waveSchedule(definition);
     this.remaining = definition.count + (definition.boss ? 1 : 0);
     this.spawnClock = 0;
     this.currentPhase = 'wave';
@@ -327,7 +319,7 @@ export class GameSimulation {
       this.progression[seatId].builtTypes.push(towerType);
     const built = this.towers[this.towers.length - 1];
     built.health = this.baseStats(built).maxHealth;
-    this.navigation = null;
+    this.navigation.clear();
     return this.ok('Tower placed.');
   }
   sellTower(seatId: number, id: string): Outcome {
@@ -350,7 +342,7 @@ export class GameSimulation {
     this.towers.splice(index, 1);
     this.cooldowns.delete(tower.id);
     this.burst.delete(tower.id);
-    this.navigation = null;
+    this.navigation.clear();
     if (destroyed) this.event('destroy', tower.x, tower.y);
     this.refreshOffer(this.progression[tower.seatId]);
   }
@@ -374,8 +366,14 @@ export class GameSimulation {
     });
     if (this.events.length > 48) this.events.shift();
   }
-  private nav() {
-    return (this.navigation ??= new Navigation(this.map, this.towers));
+  private nav(goalId: string) {
+    let navigation = this.navigation.get(goalId);
+    if (!navigation) {
+      const goal = this.map.goals.find((goal) => goal.id === goalId)!;
+      navigation = new Navigation(this.map, this.towers, goal.tile);
+      this.navigation.set(goalId, navigation);
+    }
+    return navigation;
   }
 
   private matches(scope: UpgradeScope, type: TowerType) {
@@ -486,7 +484,7 @@ export class GameSimulation {
     );
     return stats;
   }
-  private slow(enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks'>) {
+  private slow(enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks' | 'species'>) {
     let strength = 0,
       slowSourceId: string | null = null;
     for (const tower of this.towers) {
@@ -502,7 +500,10 @@ export class GameSimulation {
     }
     if (enemy.chillTicks > 0) strength = Math.max(strength, 0.35);
     return {
-      speedMultiplier: enemy.freezeTicks > 0 ? 0 : Math.max(0.5, 1 - strength),
+      speedMultiplier:
+        enemy.freezeTicks > 0
+          ? 0
+          : 1 - Math.min(0.5, strength) * (1 - ENEMY_DEFINITIONS[enemy.species].slowResistance),
       slowSourceId,
     };
   }
@@ -808,9 +809,15 @@ export class GameSimulation {
   }
 
   /** All damage routes share final-hit accounting, including orphaned lingering effects. */
-  private damage(enemy: LiveEnemy, amount: number, seatId: number, towerId: string) {
+  private damage(
+    enemy: LiveEnemy,
+    amount: number,
+    seatId: number,
+    towerId: string,
+    direct = false,
+  ) {
     if (enemy.health <= 0 || amount <= 0) return;
-    enemy.health -= amount;
+    enemy.health -= amount * (direct ? 1 - ENEMY_DEFINITIONS[enemy.species].armorPercent : 1);
     if (enemy.health > 1e-9) return;
     enemy.health = 0;
     this.kills++;
@@ -887,9 +894,18 @@ export class GameSimulation {
     const wave = this.options.waves[this.wave - 1];
     this.spawnClock -= SIMULATION_STEP;
     while (this.remaining > 0 && this.spawnClock <= 1e-9) {
-      const [x, y] = this.map.spawns[0].tile;
+      // Share the existing wave population across entrances, without multiplying it.
+      const spawn = this.map.spawns[this.spawnCursor++ % this.map.spawns.length];
+      const [x, y] = spawn.tile;
       const boss = this.remaining === 1 ? wave.boss : undefined;
+      const species = boss
+        ? (boss.species ?? 'leafling')
+        : this.schedule[wave.count + (wave.boss ? 1 : 0) - this.remaining];
+      const profile = ENEMY_DEFINITIONS[species];
+      const maxHealth = (boss?.health ?? wave.health) * profile.healthMultiplier;
       this.enemies.push({
+        species,
+        goalId: spawn.goalId,
         kind: boss ? 'boss' : 'walker',
         id: `enemy-${this.matchId}-${++this.entityId}`,
         x,
@@ -898,11 +914,11 @@ export class GameSimulation {
         fromY: y,
         toX: null,
         toY: null,
-        health: boss?.health ?? wave.health,
-        maxHealth: boss?.health ?? wave.health,
+        health: maxHealth,
+        maxHealth,
         state: 'walking',
         targetTowerId: null,
-        speed: boss?.speed ?? wave.speed,
+        speed: (boss?.speed ?? wave.speed) * profile.speedMultiplier,
         bounty: boss?.bounty ?? wave.bounty ?? DEFAULT_KILL_BOUNTY,
         leakDamage: boss?.leakDamage ?? 1,
         progress: 0,
@@ -916,6 +932,16 @@ export class GameSimulation {
       this.remaining--;
       this.spawnClock += wave.spawnInterval;
     }
+    // Recovery happens before new damage; dead creatures are never resurrected.
+    for (const enemy of this.enemies)
+      if (enemy.health > 0)
+        enemy.health = Math.min(
+          enemy.maxHealth,
+          enemy.health +
+            enemy.maxHealth *
+              ENEMY_DEFINITIONS[enemy.species].regenerationPercent *
+              SIMULATION_STEP,
+        );
     this.stepAbilities();
     // Resolve tower fire before movement. Killed enemies cannot leak or breach.
     for (const tower of this.towers) {
@@ -986,7 +1012,7 @@ export class GameSimulation {
         if (this.groundEffects.length > 64) this.groundEffects.shift();
       }
       for (const victim of victims) {
-        this.damage(victim, stats.damage, tower.seatId, tower.id);
+        this.damage(victim, stats.damage, tower.seatId, tower.id, true);
         if (victim.health > 0 && tower.variant === 'long-watch') {
           victim.burnTicks = 60;
           victim.burnSource = { seatId: tower.seatId, towerId: tower.id };
@@ -995,15 +1021,15 @@ export class GameSimulation {
       }
     }
     this.enemies = this.enemies.filter((e) => e.health > 0);
-    const goal = this.map.goals[0].tile;
     const survivors: LiveEnemy[] = [];
     for (const enemy of this.enemies) {
+      const goal = this.map.goals.find((goal) => goal.id === enemy.goalId)!.tile;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - SIMULATION_STEP);
       let movement = enemy.speed * this.slow(enemy).speedMultiplier * SIMULATION_STEP;
       while (movement > 1e-9) {
         if (enemy.toX === null || enemy.toY === null) {
           if (enemy.fromX === goal[0] && enemy.fromY === goal[1]) break;
-          const nav = this.nav();
+          const nav = this.nav(enemy.goalId);
           let blocking = enemy.targetTowerId
             ? this.towers.find((t) => t.id === enemy.targetTowerId)
             : undefined;
@@ -1130,6 +1156,17 @@ export class GameSimulation {
         ),
       wave: this.wave,
       totalWaves: this.options.waves.length,
+      waveInfo: waveInfo(
+        this.options.waves[
+          Math.min(
+            this.options.waves.length - 1,
+            this.phase === 'lobby' || this.phase === 'betweenWaves'
+              ? this.wave
+              : Math.max(0, this.wave - 1),
+          )
+        ],
+        this.phase === 'lobby' || this.phase === 'betweenWaves' ? this.wave + 1 : this.wave,
+      ),
       remainingToSpawn: this.remaining,
       kills: this.kills,
       leaks: this.leaks,

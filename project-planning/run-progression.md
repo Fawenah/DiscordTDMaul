@@ -4,7 +4,7 @@ Status: implemented; current integration checks are recorded in session-log.md. 
 
 ## Run and reward timing
 
-A run has eleven waves with bosses at 5 and 10, allowing one prerequisite evolution and a later chained evolution, followed by wave 11 to use it. Initial preparation is untimed: the seated host starts the match, then any seated player sends wave 1. Later waves start automatically after a shared **10-second intermission**, exactly 200 active 50 ms simulation steps. Choosing a reward never advances or resets this clock.
+A run has fifteen waves in three acts: Meadow (1–5), Mosswood (6–10), and Emberfall (11–15), with bosses at 5, 10 and 15. The first two bosses offer items/evolutions, allowing prerequisite chains to be used in the final act. Clearing the final boss and its pack wins without an unusable post-victory draft. Initial preparation is untimed: the seated host starts the match, then any seated player sends wave 1. Later waves start automatically after a shared **10-second intermission**, exactly 200 active 50 ms simulation steps. Choosing a reward never advances or resets this clock.
 
 After an ordinary wave, each active seat receives three upgrade cards and selects one. The offer remains available through the intermission **and the entire following wave**. For example, wave-1 cards expire when wave 2 ends, not when wave 2 starts. At the deadline the server chooses one eligible offered reward randomly, then deals the next wave's offer. Random selection is seeded independently per seat/offer, so reconnecting does not reroll it. A final-wave deadline resolves before the run ends; there is no new unusable final draft. Defeat resolves outstanding offers once before the terminal outcome.
 
@@ -39,7 +39,7 @@ Cards apply immediately to existing and future matching own towers. Type-specifi
 
 ## Boss waves and evolution paths
 
-Boss waves occur at 5 and 10, mixed with walkers. The first boss has 300 health, speed 2.25, a 20-gold bounty and a three-life escape penalty. The later boss is stronger. Wave 6 exercises the first reward and wave 11 the second. Ordinary ground movement remains faster than the original prototype.
+Boss waves occur at 5, 10 and 15, mixed with themed escorts. The Meadow Warden has 300 health, speed 2.25, 25% direct-hit armor and a 20-gold bounty. The Moss Elder has 650 health, speed 2.4, 1% maximum-health regeneration per second and a 35-gold bounty. The Ember Ancient has 1200 health, speed 2.5, 20% armor, 0.5% regeneration, 50% ordinary-slow resistance and a 50-gold bounty. Each costs three lives on escape. These are preliminary balance values. Wave 6 exercises the first reward and wave 11 onward the second.
 
 Boss rewards replace the ordinary draft with three random choices drawn from eligible items and evolutions. Include at least one item and an eligible evolution when available. With no eligible evolutions, use eligible items. Three universal items keep the pool usable even without towers.
 

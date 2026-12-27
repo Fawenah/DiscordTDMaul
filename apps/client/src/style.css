@@ -274,18 +274,16 @@ h3 {
 }
 .seat {
   border: 1px solid #e0e2d5;
-  border-left: 4px solid #c89268;
+  border-left: 4px solid var(--seat-color, #c89268);
   border-radius: 11px;
   padding: 15px;
   margin-top: 12px;
   background: #fbfaf3;
 }
-.seat[data-seat='0'] {
-  border-left-color: #739c89;
-}
 .seat.mine {
   background: #f0f5e9;
   border-color: #a9b99a;
+  border-left-color: var(--seat-color, #739c89);
 }
 .seat-title {
   font-weight: 600;
@@ -488,6 +486,7 @@ h3 {
   width: 8px;
   height: 8px;
   border-radius: 2px;
+  background: var(--seat-color, transparent);
 }
 .green {
   background: #659b80;

@@ -1,15 +1,22 @@
+import { openDialog, closeDialogs } from './game-ui-helpers.ts';
 import { test, expect, type Page } from '@playwright/test';
 import { createGameServer } from '../../apps/server/src/server.ts';
 
 async function unlockRapidFire(page: Page) {
   await page.locator('[data-tower-type="wind-chime"]').click();
+  await openDialog(page, 'grid');
   await page.locator('#cell-x').fill('3');
   await page.locator('#cell-y').fill('12');
   await page.locator('#cell-action').click();
+  await closeDialogs(page);
   await page.locator('#sell-mode').click();
+  await openDialog(page, 'grid');
   await page.locator('#cell-action').click();
+  await closeDialogs(page);
   await page.locator('[data-tower-type="watchtower"]').click();
+  await openDialog(page, 'grid');
   await page.locator('#cell-x').fill('2');
+  await closeDialogs(page);
 }
 
 test('full-wave reward deadlines, random defaults, exclusive paths and item storage work across takeover', async ({
@@ -53,14 +60,20 @@ test('full-wave reward deadlines, random defaults, exclusive paths and item stor
     await b.goto(invitation);
     await b.getByLabel('Your name').fill('Item keeper');
     await b.getByRole('button', { name: 'Join camp', exact: true }).click();
+    await openDialog(b, 'camp');
     await b.getByRole('button', { name: 'Take High meadow' }).click();
+    await closeDialogs(b);
+    await openDialog(a, 'grid');
     await a.locator('#cell-action').click();
+    await closeDialogs(a);
     await unlockRapidFire(a);
     // Let upstream monsters reach this tower by keeping the default global range.
+    await openDialog(b, 'grid');
     await b.locator('#cell-y').fill('3');
     await b.locator('#cell-action').click();
     await b.locator('#cell-x').fill('3');
     await b.locator('#cell-action').click();
+    await closeDialogs(b);
     await spectator.goto(invitation);
     await spectator.getByLabel('Your name').fill('Watcher');
     await spectator.getByRole('button', { name: 'Join camp', exact: true }).click();
@@ -69,8 +82,12 @@ test('full-wave reward deadlines, random defaults, exclusive paths and item stor
     await expect(a.locator('#reward-choices button')).toHaveCount(3);
     const originalNames = await a.locator('#reward-choices button strong').allTextContents();
     const originalOffer = await a.locator('#reward-panel').getAttribute('data-offer-id');
+    await openDialog(a, 'camp');
     await a.getByRole('button', { name: 'Release seat & spectate' }).click();
+    await closeDialogs(a);
+    await openDialog(b, 'camp');
     await b.getByRole('button', { name: 'Release seat & spectate' }).click();
+    await closeDialogs(b);
     await expect(spectator.locator('#reward-countdown')).toContainText('Paused');
     await expect(spectator.locator('#reward-choices button')).toHaveCount(3);
     for (const button of await spectator.locator('#reward-choices button').all())
@@ -78,12 +95,16 @@ test('full-wave reward deadlines, random defaults, exclusive paths and item stor
     const paused = await spectator.locator('#reward-countdown').textContent();
     await spectator.waitForTimeout(1000);
     await expect(spectator.locator('#reward-countdown')).toHaveText(paused!);
+    await openDialog(spectator, 'camp');
     await spectator.getByRole('button', { name: 'Take Village glade' }).click();
+    await closeDialogs(spectator);
     await expect(spectator.locator('#reward-choices button strong')).toHaveText(originalNames);
     await spectator.reload();
     await expect(spectator.locator('#your-role')).toContainText('Village glade');
     await expect(spectator.locator('#reward-choices button strong')).toHaveText(originalNames);
+    await openDialog(b, 'camp');
     await b.getByRole('button', { name: 'Take High meadow' }).click();
+    await closeDialogs(b);
     // Both offers survive the break. A chooses during the following wave; B
     // waits until that wave ends and receives a random fallback.
     await expect(b.locator('#wave-number')).toHaveText('2 / 6', { timeout: 15_000 });
@@ -129,29 +150,43 @@ test('full-wave reward deadlines, random defaults, exclusive paths and item stor
         }));
         await expect(stored, JSON.stringify(equipmentState)).toBeEnabled({ timeout: 5000 });
         await stored.click();
+        await openDialog(b, 'grid');
         await b.locator('#cell-action').click();
+        await closeDialogs(b);
         await expect(b.locator('#item-storage [data-storage-id]')).toHaveCount(0);
+        await openDialog(b, 'grid');
         await b.locator('#cell-x').fill('2');
         await b.locator('#cell-y').fill('3');
         await b.locator('#inspect-cell').click();
+        await closeDialogs(b);
         await expect(b.locator('#tower-inspection')).toContainText(`Item: ${itemName}`);
         await b.locator('#sell-mode').click();
+        await openDialog(b, 'grid');
         await b.locator('#cell-action').click();
+        await closeDialogs(b);
         stored = b.locator(`#item-storage [data-storage-id="${itemInstance}"]`);
         await expect(stored).toContainText(itemName!);
+        await openDialog(b, 'grid');
         await b.locator('#cell-x').fill('3');
         await b.locator('#inspect-cell').click();
+        await closeDialogs(b);
         await expect(b.locator('#tower-inspection')).toContainText('No item equipped');
         await stored.click();
+        await openDialog(b, 'grid');
         await b.locator('#cell-action').click();
+        await closeDialogs(b);
         await expect(b.locator('#item-storage [data-storage-id]')).toHaveCount(0);
+        await openDialog(b, 'grid');
         await b.locator('#inspect-cell').click();
+        await closeDialogs(b);
         await expect(b.locator('#tower-inspection')).toContainText(`Item: ${itemName}`);
         await b.reload();
         await expect(b.locator('#your-role')).toContainText('High meadow');
+        await openDialog(b, 'grid');
         await b.locator('#cell-x').fill('3');
         await b.locator('#cell-y').fill('3');
         await b.locator('#inspect-cell').click();
+        await closeDialogs(b);
         await expect(b.locator('#tower-inspection')).toContainText(`Item: ${itemName}`);
         await expect(spectator.locator('#reward-choices button')).toHaveCount(0);
         await b.screenshot({ path: 'test-results/boss-item-and-evolution.png', fullPage: true });
@@ -209,14 +244,19 @@ test('stored items and evolution choices work independently across two seats', a
     await page.getByLabel('Your name').fill('Inventory keeper');
     await page.locator('#create-room').click();
     await expect(page.locator('#your-role')).toContainText('Village glade');
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     await unlockRapidFire(page);
     await friend.goto(await page.locator('#invite-link').inputValue());
     await friend.getByLabel('Your name').fill('Friend');
     await friend.locator('#join-room').click();
+    await openDialog(friend, 'camp');
     await friend.getByRole('button', { name: 'Take High meadow' }).click();
+    await openDialog(friend, 'grid');
     await friend.locator('#cell-y').fill('3');
     await friend.locator('#cell-action').click();
+    await closeDialogs(friend);
     await page.locator('#start-match').click();
     await page.locator('#start-wave').click();
     const item = friend.locator('#reward-choices [data-choice-kind="item"]').first();
@@ -238,7 +278,9 @@ test('stored items and evolution choices work independently across two seats', a
       timeout: 3000,
     });
     await row.click();
+    await openDialog(friend, 'grid');
     await friend.locator('#cell-action').click();
+    await closeDialogs(friend);
     await expect(friend.locator('#item-storage [data-storage-id]')).toHaveCount(0);
   } finally {
     await context.close();

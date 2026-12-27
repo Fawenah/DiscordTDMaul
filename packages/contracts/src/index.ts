@@ -1,8 +1,11 @@
 import type { TowerType, TowerStats } from './towers.ts';
 import type { ItemId, VariantId, SeatProgression } from './progression.ts';
+import type { EnemySpecies, WaveInfo } from './enemies.ts';
+export * from './enemies.ts';
 export * from './towers.ts';
 export * from './progression.ts';
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 11;
+export const MAX_SEATS = 9;
 export const ROOM_TYPE = 'garden';
 export const TOWER_COST = 20;
 export const STARTING_GOLD = 80;
@@ -52,6 +55,8 @@ export interface Tower {
   variant: VariantId | null;
 }
 export interface Enemy {
+  species: EnemySpecies;
+  goalId: string;
   kind: 'walker' | 'boss';
   burnTicks: number;
   freezeTicks: number;
@@ -90,6 +95,7 @@ export interface GroundEffect {
   remainingTicks: number;
 }
 export interface GameplayState {
+  waveInfo: WaveInfo | null;
   groundEffects: GroundEffect[];
   matchId: number;
   tick: number;
@@ -131,7 +137,7 @@ export interface Snapshot extends Omit<GameplayState, 'gold'> {
   map: GameMap;
   seats: Seat[];
   participants: Participant[];
-  activeSeatCount: 1 | 2;
+  activeSeatCount: number;
   hostId: string | null;
   paused: boolean;
   serverTime: number;
@@ -146,7 +152,7 @@ export type Action =
   | { type: 'releaseSeat' }
   | { type: 'placeTower'; x: number; y: number; towerType: TowerType }
   | { type: 'sellTower'; towerId: string }
-  | { type: 'setCapacity'; count: 1 | 2 }
+  | { type: 'setCapacity'; count: number }
   | { type: 'startMatch' }
   | { type: 'startWave' }
   | { type: 'chooseReward'; offerId: string; choiceId: string; towerId?: string }

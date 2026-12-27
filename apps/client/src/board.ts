@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { buildStats } from './build-stats.ts';
 import { enemyStatusEffects, type EnemyStatus } from './status-effects.ts';
 import { makeStatusIconMaterial } from './status-icons.ts';
+import { EnemyModels } from './enemy-visuals.ts';
+import { seatColor } from './seat-colors.ts';
 import {
   TOWER_DEFINITIONS,
   ITEM_DEFINITIONS,
@@ -23,7 +25,6 @@ interface EnemyVisual {
   lastTick: number;
 }
 
-const COLORS = [0x659b80, 0xbc7657];
 export class Board {
   private statusMaterials = {
     slowed: makeStatusIconMaterial('slowed'),
@@ -55,13 +56,7 @@ export class Board {
     transparent: true,
     opacity: 0.9,
   });
-  private bodyGeometry = new THREE.SphereGeometry(0.24, 10, 8);
-  private earGeometry = new THREE.ConeGeometry(0.09, 0.28, 5);
-  private eyeGeometry = new THREE.SphereGeometry(0.045, 6, 6);
-  private bodyMaterial = new THREE.MeshStandardMaterial({ color: 0xb89c75, roughness: 1 });
-  private bossMaterial = new THREE.MeshStandardMaterial({ color: 0x875851, roughness: 1 });
-  private earMaterial = new THREE.MeshStandardMaterial({ color: 0x719267, roughness: 1 });
-  private eyeMaterial = new THREE.MeshBasicMaterial({ color: 0x2c3630 });
+  private enemyModels = new EnemyModels();
   private shots: { line: THREE.Line; until: number }[] = [];
   private animation = 0;
   private disposed = false;
@@ -101,7 +96,7 @@ export class Board {
   private observer: ResizeObserver;
   private snapshot: Snapshot | null = null;
   private seatId: number | null = null;
-  private mode: 'build' | 'sell' | 'equip' = 'build';
+  private mode: 'build' | 'sell' | 'equip' | 'inspect' = 'build';
   private selectedItem: ItemId | undefined;
   private selectedTower: TowerType = 'watchtower';
   private mapKey = '';
@@ -187,7 +182,7 @@ export class Board {
   update(
     snapshot: Snapshot,
     seatId: number | null,
-    mode: 'build' | 'sell' | 'equip',
+    mode: 'build' | 'sell' | 'equip' | 'inspect',
     selectedTower: TowerType = 'watchtower',
     selectedItem?: ItemId,
   ) {
@@ -228,19 +223,19 @@ export class Board {
       for (const tower of snapshot.towers) {
         const group = new THREE.Group();
         this.box(group, 0.68, 0.22, 0.68, 0xe4ddc9, 0, 0.33, 0);
-        const seatColor = COLORS[tower.seatId % 2];
+        const towerColor = seatColor(tower.seatId);
         if (tower.type === 'watchtower') {
           this.box(group, 0.46, 0.7, 0.46, 0x79614b, 0, 0.77, 0);
           const roof = new THREE.Mesh(
             new THREE.ConeGeometry(0.5, 0.43, 4),
-            this.material(seatColor),
+            this.material(towerColor),
           );
           roof.rotation.y = Math.PI / 4;
           roof.position.y = 1.33;
           group.add(roof);
           this.box(group, 0.13, 0.15, 0.13, 0xe9bd79, 0, 1.08, 0.26);
         } else if (tower.type === 'stone-lobber') {
-          this.box(group, 0.66, 0.35, 0.58, seatColor, 0, 0.6, 0);
+          this.box(group, 0.66, 0.35, 0.58, towerColor, 0, 0.6, 0);
           this.box(group, 0.12, 0.68, 0.15, 0x79614b, -0.21, 1, 0);
           this.box(group, 0.12, 0.68, 0.15, 0x79614b, 0.21, 1, 0);
           const arm = new THREE.Mesh(
@@ -257,8 +252,8 @@ export class Board {
           stone.position.set(0, 1.36, 0.34);
           group.add(stone);
         } else if (tower.type === 'dew-bell') {
-          this.box(group, 0.13, 1.12, 0.13, seatColor, -0.25, 0.97, 0);
-          this.box(group, 0.13, 1.12, 0.13, seatColor, 0.25, 0.97, 0);
+          this.box(group, 0.13, 1.12, 0.13, towerColor, -0.25, 0.97, 0);
+          this.box(group, 0.13, 1.12, 0.13, towerColor, 0.25, 0.97, 0);
           this.box(group, 0.65, 0.12, 0.16, 0x79614b, 0, 1.5, 0);
           const bell = new THREE.Mesh(
             new THREE.ConeGeometry(0.27, 0.45, 10, 1, true),
@@ -269,10 +264,10 @@ export class Board {
           this.box(group, 0.07, 0.16, 0.07, 0xe9bd79, 0, 0.96, 0);
         } else if (tower.type === 'wall') {
           this.box(group, 0.88, 0.48, 0.65, 0x929284, 0, 0.65, 0);
-          this.box(group, 0.16, 0.65, 0.75, seatColor, -0.3, 0.75, 0);
-          this.box(group, 0.16, 0.65, 0.75, seatColor, 0.3, 0.75, 0);
+          this.box(group, 0.16, 0.65, 0.75, towerColor, -0.3, 0.75, 0);
+          this.box(group, 0.16, 0.65, 0.75, towerColor, 0.3, 0.75, 0);
         } else {
-          this.box(group, 0.13, 1.25, 0.13, seatColor, 0, 1.03, 0);
+          this.box(group, 0.13, 1.25, 0.13, towerColor, 0, 1.03, 0);
           this.box(group, 0.75, 0.1, 0.14, 0x79614b, 0, 1.61, 0);
           for (let i = 0; i < 3; i++)
             this.box(
@@ -453,13 +448,7 @@ export class Board {
     this.hover.material.dispose();
     for (const visual of this.enemyVisuals.values()) this.removeEnemy(visual);
     this.enemyVisuals.clear();
-    this.bodyGeometry.dispose();
-    this.earGeometry.dispose();
-    this.eyeGeometry.dispose();
-    this.bodyMaterial.dispose();
-    this.bossMaterial.dispose();
-    this.earMaterial.dispose();
-    this.eyeMaterial.dispose();
+    this.enemyModels.dispose();
     for (const material of Object.values(this.statusMaterials)) {
       material.map?.dispose();
       material.dispose();
@@ -507,21 +496,7 @@ export class Board {
   }
   private makeEnemy(enemy: Enemy, time: number, tick: number): EnemyVisual {
     const group = new THREE.Group();
-    const body = new THREE.Mesh(
-      this.bodyGeometry,
-      enemy.kind === 'boss' ? this.bossMaterial : this.bodyMaterial,
-    );
-    body.position.y = 0.43;
-    body.scale.set(1, 1.1, 1.15);
-    group.add(body);
-    for (const x of [-0.14, 0.14]) {
-      const ear = new THREE.Mesh(this.earGeometry, this.earMaterial);
-      ear.position.set(x, 0.76, 0);
-      group.add(ear);
-      const eye = new THREE.Mesh(this.eyeGeometry, this.eyeMaterial);
-      eye.position.set(x, 0.51, 0.22);
-      group.add(eye);
-    }
+    group.add(this.enemyModels.make(enemy.species));
     const slowRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.31, 0.035, 4, 20),
       new THREE.MeshBasicMaterial({ color: 0x69c1d9 }),
@@ -542,9 +517,11 @@ export class Board {
         child.scale.multiplyScalar(1.7);
         child.position.multiplyScalar(1.7);
       }
+      // Antlers and mushroom caps need room beneath the persistent boss bar.
+      bar.group.position.y = 2.1;
     }
     const statusRow = new THREE.Group();
-    statusRow.position.y = enemy.kind === 'boss' ? 2.1 : 1.3;
+    statusRow.position.y = enemy.kind === 'boss' ? 2.45 : 1.3;
     const statusIcons = Object.fromEntries(
       Object.entries(this.statusMaterials).map(([status, material]) => {
         const icon = new THREE.Sprite(material);
@@ -652,7 +629,7 @@ export class Board {
           pz = y - map.height / 2 + 0.5,
           wall = map.terrainRows[y][x] === '#';
         const seatId = activeZones.get(`${x},${y}`);
-        const color = seatId !== undefined ? COLORS[seatId % 2] : 0x8c9391;
+        const color = seatId !== undefined ? seatColor(seatId) : 0x8c9391;
         this.box(this.terrain, 0.96, 0.16, 0.96, color, px, 0.11, pz);
         if (wall) {
           this.box(this.terrain, 0.94, 0.55, 0.94, 0x616d70, px, 0.44, pz);
@@ -667,7 +644,12 @@ export class Board {
           stripe.position.set(px, 0.196, pz);
           this.terrain.add(stripe);
         } else {
-          const borderColor = seatId === 0 ? 0x2d5947 : 0x783c28;
+          const borderColor =
+            seatId === 0
+              ? new THREE.Color(0x2d5947)
+              : seatId === 1
+                ? new THREE.Color(0x783c28)
+                : new THREE.Color(seatColor(seatId)).multiplyScalar(0.55);
           for (const [dx, dy] of [
             [-1, 0],
             [1, 0],
@@ -755,6 +737,7 @@ export class Board {
     return x >= 0 && y >= 0 && x < width && y < height ? [x, y] : null;
   }
   private legal(x: number, y: number) {
+    if (this.mode === 'inspect') return true;
     if (!this.snapshot || this.seatId === null) return false;
     const tower = this.snapshot.towers.find((t) => t.x === x && t.y === y);
     if (this.mode === 'equip') {

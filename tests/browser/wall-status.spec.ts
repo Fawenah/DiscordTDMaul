@@ -1,3 +1,4 @@
+import { openDialog, closeDialogs } from './game-ui-helpers.ts';
 import { test, expect } from '@playwright/test';
 import { createGameServer } from '../../apps/server/src/server.ts';
 
@@ -22,29 +23,42 @@ test('wall building, refunds and monster overhead status icons work in a shared 
     await expect(wall).toContainText('5 gold');
     await expect(wall).toContainText('No attacks or upgrades');
     await wall.click();
+    await openDialog(owner, 'grid');
     await owner.locator('#cell-action').click();
+    await closeDialogs(owner);
     await expect(owner.locator('[data-seat="0"] .stats')).toContainText('75 gold');
+    await openDialog(owner, 'grid');
     await owner.locator('#inspect-cell').click();
+    await closeDialogs(owner);
     await expect(owner.locator('#tower-inspection')).toContainText(
       'no attacks, upgrades or item slots',
     );
     await owner.locator('#sell-mode').click();
+    await openDialog(owner, 'grid');
     await owner.locator('#cell-action').click();
+    await closeDialogs(owner);
     await expect(owner.locator('[data-seat="0"] .stats')).toContainText('78 gold');
     await wall.click();
+    await openDialog(owner, 'grid');
     await owner.locator('#cell-action').click();
+    await closeDialogs(owner);
     await expect(owner.locator('[data-seat="0"] .stats')).toContainText('73 gold');
-    await owner.locator('#evolution-paths summary').click();
+    await openDialog(owner, 'paths');
+    await closeDialogs(owner);
     await expect(owner.locator('#evolution-tree h3')).toHaveCount(4);
     await friend.goto(await owner.locator('#invite-link').inputValue());
     await friend.getByLabel('Your name').fill('Slow keeper');
     await friend.locator('#join-room').click();
     await expect(friend.locator('[data-tower-type="wall"]')).toBeDisabled();
+    await openDialog(friend, 'camp');
     await friend.getByRole('button', { name: 'Take High meadow' }).click();
+    await closeDialogs(friend);
     await friend.locator('[data-tower-type="dew-bell"]').click();
+    await openDialog(friend, 'grid');
     await friend.locator('#cell-x').fill('5');
     await friend.locator('#cell-y').fill('2');
     await friend.locator('#cell-action').click();
+    await closeDialogs(friend);
     await expect(friend.locator('[data-seat="1"] .stats')).toContainText('55 gold');
     await owner.locator('#start-match').click();
     await owner.locator('#start-wave').click();

@@ -4,6 +4,8 @@ import type { Enemy, Tower } from '@woodland/contracts';
 import { enemyStatusEffects } from '../../apps/client/src/status-effects.ts';
 
 const enemy: Enemy = {
+  species: 'leafling',
+  goalId: 'village',
   id: 'enemy',
   kind: 'walker',
   x: 3,

@@ -1,3 +1,4 @@
+import { openDialog, closeDialogs } from './game-ui-helpers.ts';
 import { test, expect, type Page } from '@playwright/test';
 import { createGameServer } from '../../apps/server/src/server.ts';
 import { DEFAULT_WAVES } from '../../packages/simulation/src/index.ts';
@@ -38,9 +39,11 @@ async function expectGold(page: Page, initial: number, bonus: number, towers: nu
 }
 
 async function build(page: Page, x: number, y: number) {
+  await openDialog(page, 'grid');
   await page.locator('#cell-x').fill(String(x));
   await page.locator('#cell-y').fill(String(y));
   await page.getByRole('button', { name: 'Place at cell' }).click();
+  await closeDialogs(page);
   await expect(page.locator('#status')).toHaveText('Tower placed.');
 }
 
@@ -136,17 +139,23 @@ test('players take over exact defenses mid-wave while another seat keeps combat 
     await b.goto(await a.locator('#invite-link').inputValue());
     await b.getByLabel('Your name').fill('Fern');
     await b.getByRole('button', { name: 'Join camp', exact: true }).click();
+    await openDialog(b, 'camp');
     await b.getByRole('button', { name: 'Take High meadow' }).click();
+    await closeDialogs(b);
     await build(a, 2, 12);
     await build(a, 2, 14);
     await a.getByRole('button', { name: 'Start match', exact: true }).click();
     await b.getByRole('button', { name: 'Start wave 1', exact: true }).click();
     await expect(b.locator('#enemy-count')).not.toHaveText('0');
+    await openDialog(a, 'camp');
     await a.getByRole('button', { name: 'Release seat & spectate' }).click();
+    await closeDialogs(a);
     await expect(a.locator('#cell-action')).toBeDisabled();
+    await openDialog(b, 'camp');
     await expect(b.locator('#host-controls')).toBeVisible();
     await b.getByRole('button', { name: 'Release seat & spectate' }).click();
     await b.getByRole('button', { name: 'Take Village glade' }).click();
+    await closeDialogs(b);
     await expectGold(b, 40, 0, 2);
     await expect(b.locator('#your-role')).toContainText('Village glade');
     await expect(b.locator('#phase')).toHaveText('Wave in progress');

@@ -13,8 +13,11 @@ Recorded 2026-12-26. Browser-first delivery is user confirmed. Implemented: grid
 | Objective | Shared lives; one life per escaped enemy | Simple first rule; village health can be a later mode |
 | Blockades | Legal; enemies breach towers | Required by brief; permanent walls remain indestructible |
 | Ownership | Seat owns gold/towers; connection controls seat | Replacements inherit defenses without resets |
-| Content | One walker, bosses at waves 5/10, four upgradeable towers plus a 5-gold Wall, eleven waves, cards/items/ability evolutions | Two boss choices make prerequisite chains reachable; cheap Walls shape mazes without combat abilities |
+| Content | Five ground creature types, bosses at waves 5/10/15, four upgradeable towers plus a 5-gold Wall, fifteen waves, cards/items/ability evolutions | Three themed acts introduce fast, armored, regenerating and slow-resistant packs; two earlier boss rewards build toward the final boss |
+| Card previews (2026-12-27) | Footer lists matching built own tower types and before/after seat-level values | Show short stat labels and caps, explicitly before items/auras; keep reward decisions quick to read |
 | Maps | Versioned JSON/shared validator, registered server catalog and creation picker, then browser editor | Camps select a validated layout by ID; guests inherit it |
+| Expanded maps (2026-12-27) | Map-defined capacities up to nine seats; Fork supports 1-6 | Active seats are a prefix starting at downstream seat 0; remaining zones stay walkable and unbuildable |
+| Multiple entrances (2026-12-27) | Rotate the existing wave population across all spawns, including a single boss | Avoid multiplying encounter size with entrance count; each creature keeps its spawn's assigned goal, navigation caches per goal and resets on occupancy changes |
 | Persistence | In-memory matches initially | Server restart ends matches; durable saves later |
 | Art | Original procedural meshes first | Playable prototype without detailed-asset dependencies |
 

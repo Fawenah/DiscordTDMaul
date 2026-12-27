@@ -6,6 +6,7 @@ import {
   TOWER_TYPES,
   TOWER_DEFINITIONS,
   CARD_DEFINITIONS,
+  ENEMY_DEFINITIONS,
   ITEM_DEFINITIONS,
   VARIANT_DEFINITIONS,
   SIMULATION_STEP,
@@ -22,8 +23,12 @@ import {
 } from '@woodland/contracts';
 import { Board } from './board.ts';
 import { buildStats } from './build-stats.ts';
+import { cardTowerPreviews } from './reward-preview.ts';
 import { enemyStatusEffects } from './status-effects.ts';
+import { seatColor } from './seat-colors.ts';
+import { gameMarkup, initializeGameMenus, closeGameMenus } from './game-ui.ts';
 import './style.css';
+import './game.css';
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div class="app">
@@ -46,36 +51,16 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <label>Room code<input id="room-input" name="room" maxlength="2048" placeholder="Paste a room code or invitation link" spellcheck="false"></label>
         <button id="join-room" type="button">Join camp</button>
       </form>
-      <p class="notice">Eleven waves. One shared village. Plan your evolution paths and earn items or tower evolutions after bosses at waves 5 and 10. Build winding paths — blocked creatures break through defenses.</p>
+      <p class="notice">Fifteen waves. One shared village. Face bosses at waves 5, 10 and 15, with items or evolutions after the first two. Build winding paths — blocked creatures break through defenses.</p>
     </section>
-    <section id="room-screen" hidden>
-      <div class="room-heading"><div><span class="eyebrow">Your shared woodland</span><h1 id="map-name">The Long Glade</h1></div><span id="phase" class="badge">Preparing</span></div>
-      <div class="layout">
-        <section aria-label="Map and building controls">
-          <div class="battle-hud" aria-label="Match status"><div><span>Village lives</span><strong id="lives">12 / 12</strong><progress id="life-bar" max="12" value="12" aria-label="Village lives"></progress></div><div><span>Wave</span><strong id="wave-number">0 / 11</strong></div><div><span>On the path</span><strong id="enemy-count">0</strong><small id="incoming">0 incoming</small></div><div><span>Defeated / escaped</span><strong id="score">0 / 0</strong></div></div>
-          <div class="wave-controls"><button id="start-match" class="primary">Start match</button><button id="start-wave" class="primary" hidden>Start wave 1</button><button id="rematch" class="primary" hidden>Start rematch</button><p id="match-notice" role="status" aria-live="polite">Build your defenses, then start the match.</p></div>
-          <section id="reward-panel" class="reward-panel" aria-label="Wave rewards" hidden><div class="panel-heading"><h2 id="reward-heading">Choose a run upgrade</h2><strong id="reward-countdown"></strong></div><p id="reward-notice"></p><div id="reward-choices" class="reward-choices"></div></section>
-          <div class="toolbar"><button id="build-mode" aria-pressed="true">Build · 20 gold</button><button id="sell-mode" aria-pressed="false">Sell · 15 gold</button><button id="reset-view">Reset view</button><span class="muted" id="your-role">Spectating</span></div>
-          <div class="tower-picker"><div class="tower-buttons" role="group" aria-label="Tower types">${TOWER_TYPES.map((type) => `<button type="button" class="tower-button" data-tower-type="${type}" aria-pressed="${type === 'watchtower'}" aria-describedby="tower-description"><span class="tower-icon ${type}" aria-hidden="true"></span><span class="tower-name">${TOWER_DEFINITIONS[type].name}</span><span class="tower-price">${TOWER_DEFINITIONS[type].cost} gold</span><span class="tower-role">${TOWER_DEFINITIONS[type].role}</span><span class="tower-attributes"></span></button>`).join('')}</div><p id="tower-description" class="muted"></p></div>
-          <div class="board-wrap"><div id="board"></div><div class="board-caption"><div class="map-legend" aria-label="Map build zones"><span><i class="swatch green"></i>Player 1 · Village glade</span><span id="legend-high-meadow"><i class="swatch clay"></i>Player 2 · High meadow</span><span><i class="swatch no-build"></i>Striped grey · No building</span><span><i class="swatch wall"></i>Raised stone · Permanent wall</span></div><span>Golden ring: spawn · cottage: goal · scroll to zoom</span></div></div>
-          <form id="cell-form" class="cell-form" aria-label="Keyboard grid placement"><span class="muted">Grid cell</span><label>X<input id="cell-x" type="number" min="0" max="11" value="2" required></label><label>Y<input id="cell-y" type="number" min="0" max="19" value="12" required></label><button id="cell-action" type="submit">Place at cell</button><button id="inspect-cell" type="button">Inspect at cell</button><span class="muted">Click the map or enter coordinates.</span></form>
-          <p id="effect-status" class="effect-status" hidden></p>
-          <div id="tower-inspection" class="tower-inspection" aria-label="Tower inspection">Hover a tower or inspect a grid cell to see its current effects.</div>
-        </section>
-        <aside class="sidebar">
-          <section class="panel"><h2>Item storage</h2><p class="muted">Select an item, then click one of your compatible towers. Sell its tower to move an equipped item; destruction loses it.</p><div id="item-storage"></div><div id="item-selection" role="status" aria-live="polite" hidden><p id="item-selection-hint"></p><button id="cancel-item" type="button">Cancel item selection · Esc</button></div><h2>Run upgrades</h2><p class="muted">Upgrades belong to the seat for this run. Replacements inherit them; rematch clears them.</p><div id="progression-summary"></div></section>
-          <section class="panel"><div class="panel-heading"><h2>A place for everyone</h2><span id="viewer-count" class="badge"></span></div><p class="muted">A seat keeps its towers and gold when its player leaves. Take over and carry on.</p><div id="seats"></div><button id="spectate" class="wide">Release seat & spectate</button><div id="host-controls" hidden><label>Active seats<select id="room-capacity"><option value="1">Solo · downstream only</option><option value="2">Two friends</option></select></label></div></section>
-          <section class="panel"><span class="eyebrow">Better together</span><h2>Invite a friend</h2><p class="muted">New arrivals spectate until they choose an available seat.</p><label>Invitation link<div class="invite"><input id="invite-link" readonly><button id="copy-link" type="button">Copy</button></div></label><p id="room-code" class="room-code"></p><button id="leave-room" class="danger wide">Leave camp</button></section>
-          <p class="notice">Each escape costs one shared life. Survive all waves to win. After wave 1, the next wave starts automatically after ten seconds. Choose a reward through the end of the following wave; missed choices are random. Boss rewards offer an item or tower evolution. Evolutions lock the other path for that tower type in your seat this run. Store items, then select an item and click its tower. Final hits earn ${DEFAULT_KILL_BOUNTY} gold for the killing tower's seat. Completing a wave gives every active seat 20 bonus gold. Refresh to reconnect; release a seat for a friend to inherit.</p>
-        </aside>
-      </div>
-      <section class="panel evolution-panel"><details id="evolution-paths"><summary>Evolution paths</summary><p id="evolution-seat" class="muted"></p><p class="muted">Follow a base tower to one of its two branches. Linked prerequisites lead to the required tower or evolution. Choose evolutions through boss rewards; each tower type keeps one branch for this run.</p><div class="path-legend" aria-label="Evolution states"><span data-path-state="selected">Selected</span><span data-path-state="available">Available in boss rewards</span><span data-path-state="missing">Requires a prerequisite</span><span data-path-state="locked">Other branch locked</span></div><div class="evolution-scroll" tabindex="0" role="region" aria-label="Evolution tree"><div id="evolution-tree"></div></div></details></section>
-    </section>
+    ${gameMarkup}
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <div id="recovery" class="toolbar" hidden><button id="retry">Retry connection</button><button id="fresh-join">Join as a new spectator</button></div>
   </main>
   <footer>Small beginnings, winding paths.<span>Cooperative defense · v0.2</span></footer>
 </div>`;
+
+initializeGameMenus();
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const nameInput = el<HTMLInputElement>('player-name'),
@@ -92,11 +77,16 @@ let connected = false,
   attempt = 0,
   generation = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
-let mode: 'build' | 'sell' = 'build';
+let mode: 'build' | 'sell' | 'inspect' = 'build';
 let selectedTower: TowerType = 'watchtower';
 let inspectedCell: [number, number] | null = null;
+let inspectionPinned = false;
+let dismissedRewardKey = '';
+let statusTimer: ReturnType<typeof setTimeout> | undefined;
 let renderKey = '';
 let rewardKey = '';
+let rewardPreviewKey = '';
+let encounterKey = '';
 let progressionKey = '';
 let storageKey = '';
 let evolutionKey = '';
@@ -105,17 +95,75 @@ const pending = new Map<string, ReturnType<typeof setTimeout>>();
 const endpoint = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}${import.meta.env.DEV ? '/multiplayer' : ''}`;
 const sdk = new Client(endpoint);
 let availableMaps: MapSummary[] = [];
+let legendKey = '';
+
+function updateCapacityOptions(picker: HTMLSelectElement, counts: number[], selected?: number) {
+  const desired = selected ?? Number(picker.value);
+  const key = counts.join(',');
+  if (picker.dataset.counts !== key) {
+    picker.dataset.counts = key;
+    picker.replaceChildren();
+    for (const count of counts) {
+      const option = document.createElement('option');
+      option.value = String(count);
+      option.textContent = count === 1 ? 'Solo · downstream only' : `${count} players`;
+      picker.append(option);
+    }
+  }
+  picker.value = String(counts.includes(desired) ? desired : counts.includes(2) ? 2 : counts[0]);
+}
+
+function updateMapLegend() {
+  if (!snapshot) return;
+  const zones = [...new Set(snapshot.map.buildZones.map((zone) => zone.seatId))].sort(
+    (a, b) => a - b,
+  );
+  const key = JSON.stringify([
+    snapshot.map.id,
+    zones,
+    snapshot.activeSeatCount,
+    snapshot.seats.map((s) => s.label),
+  ]);
+  if (key === legendKey) return;
+  legendKey = key;
+  const legend = el('map-legend');
+  legend.replaceChildren();
+  for (const seatId of zones) {
+    const entry = document.createElement('span');
+    entry.dataset.zoneSeat = String(seatId);
+    if (seatId === 1) entry.id = 'legend-high-meadow';
+    const inactive = seatId >= snapshot.activeSeatCount;
+    entry.classList.toggle('inactive-zone', inactive);
+    const swatch = document.createElement('i');
+    swatch.className = 'swatch';
+    swatch.style.setProperty('--seat-color', seatColor(seatId));
+    const label =
+      snapshot.seats.find((seat) => seat.id === seatId)?.label ??
+      (seatId === 0 ? 'Village glade' : seatId === 1 ? 'High meadow' : `Build zone ${seatId + 1}`);
+    entry.append(
+      swatch,
+      `${label === `Player ${seatId + 1}` ? label : `Player ${seatId + 1} · ${label}`}${inactive ? ' · Inactive (no building)' : ''}`,
+    );
+    legend.append(entry);
+  }
+  for (const [kind, label] of [
+    ['no-build', 'Striped grey · No building'],
+    ['wall', 'Raised stone · Permanent wall'],
+  ]) {
+    const entry = document.createElement('span');
+    const swatch = document.createElement('i');
+    swatch.className = `swatch ${kind}`;
+    entry.append(swatch, label);
+    legend.append(entry);
+  }
+}
 
 function updateMapChoice() {
   const map = availableMaps.find((entry) => entry.id === el<HTMLSelectElement>('map-select').value);
   if (!map) return;
   el('map-summary').textContent =
     `${map.width} × ${map.height} grid · ${map.supportedPlayerCounts.join(' or ')} active players`;
-  const capacity = el<HTMLSelectElement>('capacity');
-  for (const option of capacity.options)
-    option.disabled = !map.supportedPlayerCounts.includes(Number(option.value));
-  if (!map.supportedPlayerCounts.includes(Number(capacity.value)))
-    capacity.value = String(map.supportedPlayerCounts[0]);
+  updateCapacityOptions(el<HTMLSelectElement>('capacity'), map.supportedPlayerCounts);
 }
 
 async function loadMaps() {
@@ -171,12 +219,28 @@ function tokenKey(id: string) {
   return `woodland:resume:${id}`;
 }
 function setStatus(message: string, error = false) {
+  clearTimeout(statusTimer);
+  el('status').hidden = !message;
   el('status').textContent = message;
   el('status').classList.toggle('error', error);
+  for (const feedback of document.querySelectorAll<HTMLElement>('.dialog-feedback')) {
+    feedback.hidden = !message;
+    feedback.textContent = message;
+    feedback.classList.toggle('error', error);
+  }
+  if (message)
+    statusTimer = setTimeout(
+      () => {
+        el('status').hidden = true;
+      },
+      error ? 8000 : 3500,
+    );
 }
 function connectionLabel(text: string) {
   el('connection').textContent = text;
   el('connection').className = `connection ${connected ? 'connected' : 'disconnected'}`;
+  el('game-connection').textContent = text;
+  el('game-connection').className = el('connection').className;
 }
 function ownSeat() {
   return snapshot?.seats.find((s) => s.controllerId === welcome?.participantId) ?? null;
@@ -192,15 +256,29 @@ const board = new Board(
     el<HTMLInputElement>('cell-x').value = String(x);
     el<HTMLInputElement>('cell-y').value = String(y);
     inspectedCell = [x, y];
+    inspectionPinned = true;
     cellAction(x, y);
   },
   (x, y) => {
+    if (inspectionPinned) return;
     inspectedCell = [x, y];
     refreshInspection();
   },
 );
 
 function cellAction(x: number, y: number) {
+  inspectedCell = [x, y];
+  inspectionPinned = true;
+  if (
+    !selectedItem &&
+    (mode === 'inspect' ||
+      !ownSeat() ||
+      snapshot?.phase === 'victory' ||
+      snapshot?.phase === 'defeat')
+  ) {
+    refreshInspection();
+    return;
+  }
   if (selectedItem) {
     const stored = snapshot?.progression
       .find((p) => p.seatId === ownSeat()?.id)
@@ -222,8 +300,10 @@ function cellAction(x: number, y: number) {
     send({ type: 'equipItem', itemId: stored.id, towerId: tower.id });
     return;
   }
-  if (mode === 'build') send({ type: 'placeTower', x, y, towerType: selectedTower });
-  else {
+  if (mode === 'build') {
+    if (snapshot?.towers.some((tower) => tower.x === x && tower.y === y)) refreshInspection();
+    else send({ type: 'placeTower', x, y, towerType: selectedTower });
+  } else {
     const tower = snapshot?.towers.find((t) => t.x === x && t.y === y);
     if (tower) send({ type: 'sellTower', towerId: tower.id });
     else setStatus('Choose one of your towers to sell.', true);
@@ -259,11 +339,19 @@ function refreshInspection() {
     inspectedCell &&
     snapshot?.towers.find((t) => t.x === inspectedCell![0] && t.y === inspectedCell![1]);
   const panel = el('tower-inspection');
+  el('inspection-panel').hidden = !snapshot || (!tower && !inspectionPinned);
+  el('sell-selected').hidden = !tower || tower.seatId !== ownSeat()?.id;
+  el<HTMLButtonElement>('sell-selected').disabled =
+    !connected ||
+    snapshot?.phase === 'victory' ||
+    snapshot?.phase === 'defeat' ||
+    !!snapshot?.simulationError;
   if (!tower) {
     panel.textContent = inspectedCell
       ? `Cell ${inspectedCell.join(', ')} · ${cellAreaDescription(...inspectedCell)}`
       : 'Hover a tower or inspect a grid cell to see its current effects.';
     el('sell-mode').textContent = 'Sell · 15 gold';
+    el('grid-inspection').textContent = panel.textContent;
     return;
   }
   const definition = TOWER_DEFINITIONS[tower.type],
@@ -282,6 +370,8 @@ function refreshInspection() {
   const refund = Math.floor(definition.cost * 0.75);
   panel.textContent = `${tower.variant ? VARIANT_DEFINITIONS[tower.variant].name : definition.name} · ${owner} · cell ${tower.x}, ${tower.y} · ${Math.round(tower.health)} / ${Math.round(stats.maxHealth)} health (base ${definition.health}) · range ${stats.range.toFixed(2)} (base ${definition.range}) · ${effects}${tower.variant ? ` · ${VARIANT_DEFINITIONS[tower.variant].description}` : ''} · ${tower.type === 'wall' ? 'No item slots' : tower.item ? `Item: ${ITEM_DEFINITIONS[tower.item].name} · ${ITEM_DEFINITIONS[tower.item].description} · returned to storage on sale; lost on destruction` : 'No item equipped'} · sell refund ${refund} gold`;
   el('sell-mode').textContent = `Sell · ${refund} gold`;
+  el('sell-selected').textContent = `Sell tower · ${refund} gold`;
+  el('grid-inspection').textContent = panel.textContent;
 }
 
 function updateEvolutionPaths() {
@@ -502,7 +592,15 @@ function updateProgression() {
   el('reward-panel').dataset.offerId = offer?.id ?? '';
   el('reward-panel').dataset.expiresAfterWave = String(offer?.expiresAfterWave ?? '');
   const intermission = snapshot.phase === 'betweenWaves' && snapshot.wave > 0;
-  el('reward-panel').hidden = !intermission && !offer;
+  const offerKey = `${snapshot.roomId}:${snapshot.matchId}:${seat?.id ?? 'spectator'}:${offer?.id ?? 'none'}`;
+  el('reward-panel').dataset.displayKey = offerKey;
+  el('reward-panel').hidden = !offer || dismissedRewardKey === offerKey;
+  el('open-rewards').hidden = !offer;
+  el('open-rewards').textContent = offer ? `Choose reward · wave ${offer.wave}` : 'Choose reward';
+  el('open-rewards').setAttribute('aria-expanded', String(!el('reward-panel').hidden));
+  el('wave-timer').hidden = !intermission;
+  el('wave-timer').textContent =
+    `${snapshot.paused ? 'Paused · ' : ''}${(snapshot.intermissionTicks * SIMULATION_STEP).toFixed(1)}s`;
   el('reward-heading').textContent =
     offer?.kind === 'boss' ? 'Boss spoils · choose one' : 'Choose a run upgrade';
   el('reward-countdown').textContent =
@@ -517,6 +615,7 @@ function updateProgression() {
   const key = `${snapshot.roomId}:${snapshot.matchId}:${seat?.id ?? 'spectator'}:${offer?.id ?? 'none'}:${offer?.choices.map((choice) => choice.id).join(',')}`;
   if (key !== rewardKey) {
     rewardKey = key;
+    rewardPreviewKey = '';
     el('reward-choices').replaceChildren();
     for (const choice of offer?.choices ?? []) {
       const definition = rewardDefinition(choice);
@@ -549,6 +648,48 @@ function updateProgression() {
         send({ type: 'chooseReward', offerId: offer!.id, choiceId: choice.id });
       });
       el('reward-choices').append(button);
+    }
+  }
+  const previewKey = JSON.stringify([
+    key,
+    progression?.cards,
+    progression?.paths,
+    [
+      ...new Set(
+        snapshot.towers
+          .filter((tower) => tower.seatId === (seat?.id ?? 0))
+          .map((tower) => tower.type),
+      ),
+    ].sort(),
+  ]);
+  if (previewKey !== rewardPreviewKey) {
+    rewardPreviewKey = previewKey;
+    for (const choice of offer?.choices ?? []) {
+      if (choice.kind !== 'card') continue;
+      const button = Array.from(el('reward-choices').children).find(
+        (node) => (node as HTMLElement).dataset.choiceId === choice.id,
+      );
+      if (!button) continue;
+      button.querySelector('.reward-tower-preview')?.remove();
+      const rows = cardTowerPreviews(choice.cardId, progression, snapshot.towers, seat?.id ?? 0);
+      if (!rows.length) continue;
+      const footer = document.createElement('span');
+      footer.className = 'reward-tower-preview';
+      footer.setAttribute('aria-label', 'Affected towers and value changes');
+      for (const row of rows) {
+        const line = document.createElement('span');
+        line.dataset.previewTowerType = row.type;
+        const name = document.createElement('b');
+        name.textContent = row.name;
+        const change = document.createElement('span');
+        change.textContent = row.changes.join(' · ');
+        line.append(name, change);
+        footer.append(line);
+      }
+      const note = document.createElement('small');
+      note.textContent = 'Tower values before items & nearby auras';
+      footer.append(note);
+      button.append(footer);
     }
   }
   for (const button of el('reward-choices').querySelectorAll<HTMLButtonElement>('button'))
@@ -648,16 +789,18 @@ function updateUI() {
     );
   }
   el<HTMLButtonElement>('spectate').disabled = !usable;
-  el('your-role').textContent = seat
-    ? `You · ${seat.label} · ${seat.gold} gold`
-    : 'You · Spectating';
+  el('your-role').textContent = seat ? `You · ${seat.label}` : 'You · Spectating';
+  el('gold-value').textContent = seat ? `${seat.gold} gold` : 'Take a seat to build';
   el('build-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'build'));
   el('sell-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'sell'));
+  el('inspect-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'inspect'));
   el('cell-action').textContent = selectedItem
     ? 'Equip at cell'
     : mode === 'build'
       ? 'Place at cell'
-      : 'Sell at cell';
+      : mode === 'inspect'
+        ? 'Inspect at cell'
+        : 'Sell at cell';
   el('build-mode').textContent = `Build · ${TOWER_DEFINITIONS[selectedTower].cost} gold`;
   el('tower-description').textContent =
     `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} Button stats include your cards and evolution, before items or nearby auras.`;
@@ -666,13 +809,9 @@ function updateUI() {
   if (!snapshot) return;
   el('welcome-screen').hidden = true;
   el('room-screen').hidden = false;
+  document.body.classList.add('in-game');
   el('map-name').textContent = snapshot.map.name;
-  const meadowLegend = el('legend-high-meadow');
-  meadowLegend.classList.toggle('inactive-zone', snapshot.activeSeatCount === 1);
-  meadowLegend.lastChild!.textContent =
-    snapshot.activeSeatCount === 1
-      ? 'High meadow · Inactive (no building)'
-      : 'Player 2 · High meadow';
+  updateMapLegend();
   el<HTMLInputElement>('cell-x').max = String(snapshot.map.width - 1);
   el<HTMLInputElement>('cell-y').max = String(snapshot.map.height - 1);
   updateProgression();
@@ -682,7 +821,7 @@ function updateUI() {
   board.update(
     snapshot,
     playable ? seat!.id : null,
-    selectedItem ? 'equip' : mode,
+    selectedItem ? 'equip' : !playable ? 'inspect' : mode,
     selectedTower,
     item?.itemId,
   );
@@ -690,9 +829,12 @@ function updateUI() {
     ? 'Equip at cell'
     : mode === 'build'
       ? 'Place at cell'
-      : 'Sell at cell';
+      : mode === 'inspect'
+        ? 'Inspect at cell'
+        : 'Sell at cell';
   el('build-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'build'));
   el('sell-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'sell'));
+  el('inspect-mode').setAttribute('aria-pressed', String(!selectedItem && mode === 'inspect'));
   const host = welcome?.participantId === snapshot.hostId;
   const phaseNames = {
     lobby: 'Preparing',
@@ -707,6 +849,34 @@ function updateUI() {
   el<HTMLProgressElement>('life-bar').max = snapshot.maxLives;
   el<HTMLProgressElement>('life-bar').value = snapshot.lives;
   el('wave-number').textContent = `${snapshot.wave} / ${snapshot.totalWaves}`;
+  const info = snapshot.waveInfo;
+  el('open-encounter').textContent = info ? `${info.theme} · Wave briefing` : 'Wave briefing';
+  el('open-encounter').title = info
+    ? `${info.name}: ${info.description}`
+    : 'No wave briefing available';
+  const nextEncounterKey = JSON.stringify([info, snapshot.wave, snapshot.phase]);
+  if (nextEncounterKey !== encounterKey) {
+    encounterKey = nextEncounterKey;
+    const number =
+      snapshot.phase === 'lobby' || snapshot.phase === 'betweenWaves'
+        ? Math.min(snapshot.wave + 1, snapshot.totalWaves)
+        : snapshot.wave;
+    el('encounter-heading').textContent = info ? `Wave ${number} · ${info.name}` : 'Wave briefing';
+    el('encounter-theme').textContent = info?.theme ?? '';
+    el('encounter-description').textContent = info?.description ?? 'No wave briefing available.';
+    const roster = el('encounter-roster');
+    roster.replaceChildren();
+    for (const group of info?.creatures ?? []) {
+      const line = document.createElement('li');
+      line.textContent = `${group.count} × ${ENEMY_DEFINITIONS[group.species].name}`;
+      roster.append(line);
+    }
+    if (info?.boss) {
+      const line = document.createElement('li');
+      line.textContent = `Boss: ${ENEMY_DEFINITIONS[info.boss].name}`;
+      roster.append(line);
+    }
+  }
   el('enemy-count').textContent = String(snapshot.enemies.length);
   const breaching = snapshot.enemies.filter((e) => e.state === 'attacking').length;
   el('incoming').textContent =
@@ -744,7 +914,11 @@ function updateUI() {
     !!snapshot.simulationError || snapshot.phase === 'defeat',
   );
   el('host-controls').hidden = !host;
-  el<HTMLSelectElement>('room-capacity').value = String(snapshot.activeSeatCount);
+  updateCapacityOptions(
+    el<HTMLSelectElement>('room-capacity'),
+    snapshot.map.supportedPlayerCounts,
+    snapshot.activeSeatCount,
+  );
   el<HTMLSelectElement>('room-capacity').disabled = !connected || snapshot.phase !== 'lobby';
   const spectators = snapshot.participants.filter(
     (p) => p.connected && !snapshot!.seats.some((s) => s.controllerId === p.id),
@@ -765,7 +939,8 @@ function updateUI() {
       card.dataset.seat = String(s.id);
       const title = document.createElement('div');
       title.className = 'seat-title';
-      title.textContent = `${s.id === 0 ? '01' : '02'} · ${s.label}`;
+      title.textContent = `${String(s.id + 1).padStart(2, '0')} · ${s.label}`;
+      card.style.setProperty('--seat-color', seatColor(s.id));
       const occupant = document.createElement('p');
       occupant.className = 'seat-status';
       const remaining = s.reservedUntil
@@ -959,6 +1134,33 @@ el('build-mode').addEventListener('click', () => {
   mode = 'build';
   updateUI();
 });
+el('inspect-mode').addEventListener('click', () => {
+  selectedItem = null;
+  mode = 'inspect';
+  updateUI();
+});
+el('clear-inspection').addEventListener('click', () => {
+  inspectionPinned = false;
+  inspectedCell = null;
+  refreshInspection();
+});
+el('sell-selected').addEventListener('click', () => {
+  const tower =
+    inspectedCell &&
+    snapshot?.towers.find(
+      (tower) => tower.x === inspectedCell![0] && tower.y === inspectedCell![1],
+    );
+  if (tower && tower.seatId === ownSeat()?.id) send({ type: 'sellTower', towerId: tower.id });
+});
+el('hide-rewards').addEventListener('click', () => {
+  dismissedRewardKey = el('reward-panel').dataset.displayKey ?? '';
+  updateUI();
+  el('open-rewards').focus();
+});
+el('open-rewards').addEventListener('click', () => {
+  dismissedRewardKey = '';
+  updateUI();
+});
 el('sell-mode').addEventListener('click', () => {
   selectedItem = null;
   mode = 'sell';
@@ -972,6 +1174,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tower-t
     updateUI();
   });
 el('inspect-cell').addEventListener('click', () => {
+  inspectionPinned = true;
   inspectedCell = [
     Number(el<HTMLInputElement>('cell-x').value),
     Number(el<HTMLInputElement>('cell-y').value),
@@ -987,7 +1190,7 @@ el('spectate').addEventListener('click', () => send({ type: 'releaseSeat' }));
 el('room-capacity').addEventListener('change', () =>
   send({
     type: 'setCapacity',
-    count: Number(el<HTMLSelectElement>('room-capacity').value) as 1 | 2,
+    count: Number(el<HTMLSelectElement>('room-capacity').value),
   }),
 );
 el('cell-form').addEventListener('submit', (e) => {
@@ -1030,6 +1233,11 @@ el('leave-room').addEventListener('click', async () => {
   if (snapshot) writeStorage(tokenKey(snapshot.roomId), null);
   snapshot = null;
   welcome = null;
+  closeGameMenus();
+  document.body.classList.remove('in-game');
+  inspectedCell = null;
+  inspectionPinned = false;
+  dismissedRewardKey = '';
   renderKey = '';
   el('room-screen').hidden = true;
   el('welcome-screen').hidden = false;
@@ -1051,6 +1259,7 @@ el('cancel-item').addEventListener('click', () => {
   updateUI();
 });
 window.addEventListener('keydown', (event) => {
+  if (document.querySelector('.game-dialog[open]')) return;
   if (event.key === 'Escape' && selectedItem) {
     selectedItem = null;
     updateUI();

@@ -1,3 +1,4 @@
+import { openDialog, closeDialogs } from './game-ui-helpers.ts';
 import { test, expect, type Page } from '@playwright/test';
 import * as THREE from 'three';
 import { CARD_DEFINITIONS } from '@woodland/contracts';
@@ -46,7 +47,9 @@ test('quick card checkpoint shows rarity, usable choices and current tower attri
     await page.goto(`http://127.0.0.1:${address.port}`);
     await page.getByLabel('Your name').fill('Card tester');
     await page.locator('#create-room').click();
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     const watch = page.locator('[data-tower-type="watchtower"]');
     await expect(watch).toContainText(/damage/i);
     await expect(watch).toContainText(/range/i);
@@ -95,9 +98,11 @@ test('quick boss checkpoint equips by item then tower click and returns items on
     await page.goto(`http://127.0.0.1:${address.port}`);
     await page.getByLabel('Your name').fill('Item tester');
     await page.locator('#create-room').click();
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
     await page.locator('#cell-x').fill('3');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     await observer.goto(await page.locator('#invite-link').inputValue());
     await observer.getByLabel('Your name').fill('Spectator');
     await observer.locator('#join-room').click();
@@ -120,11 +125,15 @@ test('quick boss checkpoint equips by item then tower click and returns items on
     await expect(stored).toHaveAttribute('aria-pressed', 'true');
     await clickCell(page, 2, 12);
     await expect(page.locator('#item-storage [data-storage-id]')).toHaveCount(0);
+    await openDialog(page, 'grid');
     await page.locator('#cell-x').fill('2');
     await page.locator('#inspect-cell').click();
+    await closeDialogs(page);
     await expect(page.locator('#tower-inspection')).toContainText(`Item: ${itemName}`);
     await page.locator('#sell-mode').click();
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     stored = page.locator(`#item-storage [data-storage-id="${id}"]`);
     await expect(stored).toContainText(itemName!);
     await stored.click();
@@ -135,8 +144,10 @@ test('quick boss checkpoint equips by item then tower click and returns items on
     await expect(page.locator('#item-storage [data-storage-id]')).toHaveCount(0);
     await page.reload();
     await expect(page.locator('#your-role')).toContainText('Village glade');
+    await openDialog(page, 'grid');
     await page.locator('#cell-x').fill('3');
     await page.locator('#inspect-cell').click();
+    await closeDialogs(page);
     await expect(page.locator('#tower-inspection')).toContainText(`Item: ${itemName}`);
     await page.screenshot({ path: 'test-results/quick-item-checkpoint.png', fullPage: true });
     expect(errors).toEqual([]);

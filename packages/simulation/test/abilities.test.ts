@@ -102,9 +102,10 @@ function evolved(path: VariantId, prerequisite?: VariantId, health = 100) {
   assert.fail(`Missing seeded evolution ${path}`);
 }
 test('catalog defines ability branches, seat prerequisites, rare legendary and three universal items', () => {
-  assert.equal(DEFAULT_WAVES.length, 11);
+  assert.equal(DEFAULT_WAVES.length, 15);
   assert.ok(DEFAULT_WAVES[4].boss);
   assert.ok(DEFAULT_WAVES[9].boss);
+  assert.ok(DEFAULT_WAVES[14].boss);
   assert.deepEqual(VARIANT_DEFINITIONS['swift-watch'].requiresBuilt, ['wind-chime']);
   assert.deepEqual(VARIANT_DEFINITIONS['scatter-stone'].requires, ['wide-dew']);
   assert.deepEqual(VARIANT_DEFINITIONS['heavy-stone'].requires, ['deep-dew']);

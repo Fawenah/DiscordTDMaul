@@ -14,6 +14,7 @@ export class Navigation {
   constructor(
     private map: GameMap,
     towers: ReadonlyArray<Pick<Tower, 'x' | 'y'>>,
+    private goal: Tile = map.goals[0].tile,
   ) {
     this.towers = new Set(towers.map((t) => this.index(t.x, t.y)));
     this.open = this.distances(false);
@@ -36,8 +37,7 @@ export class Navigation {
   }
   private distances(breach: boolean) {
     const values = new Float64Array(this.map.width * this.map.height).fill(Infinity);
-    const goal = this.map.goals[0].tile,
-      goalCell = this.index(...goal);
+    const goalCell = this.index(...this.goal);
     const heap: { cell: number; cost: number }[] = [];
     const push = (entry: { cell: number; cost: number }) => {
       heap.push(entry);

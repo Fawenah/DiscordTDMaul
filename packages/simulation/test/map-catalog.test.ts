@@ -13,7 +13,7 @@ import {
 test('shipped maps validate and preserve serial upstream/downstream coverage', () => {
   assert.deepEqual(
     getMapSummaries().map((map) => map.id),
-    ['starter-glade', 'starter-glade-thin'],
+    ['starter-glade', 'starter-glade-thin', 'fork-in-the-road'],
   );
   for (const summary of getMapSummaries()) {
     const map = getMap(summary.id);
@@ -31,7 +31,10 @@ test('shipped maps validate and preserve serial upstream/downstream coverage', (
     const upstream = route.findIndex(([x, y]) => zoneAt(map, x, y) === 1);
     const downstream = route.findIndex(([x, y]) => zoneAt(map, x, y) === 0);
     assert.ok(upstream >= 0 && downstream > upstream, map.id);
-    for (const zone of map.buildZones) {
+    // Fork's upstream branches are alternatives; only its solo zone is mandatory.
+    for (const zone of map.id === 'fork-in-the-road'
+      ? map.buildZones.slice(0, 1)
+      : map.buildZones) {
       assert.deepEqual(
         findRoute(map, new Set(zone.tiles.map((tile) => tile.join(',')))),
         [],
@@ -44,16 +47,16 @@ test('shipped maps validate and preserve serial upstream/downstream coverage', (
 test('thin map retains supplied terrain, markers and valid first-leg building cells', () => {
   const map = getMap('starter-glade-thin');
   assert.equal(map.width, 10);
-  assert.equal(map.height, 20);
-  assert.equal(map.terrainRows[9], '########.#');
-  assert.equal(map.terrainRows[11], '#.########');
+  assert.equal(map.height, 19);
+  assert.equal(map.terrainRows[8], '########.#');
+  assert.equal(map.terrainRows[10], '#.########');
   assert.deepEqual(map.spawns[0].tile, [5, 1]);
-  assert.deepEqual(map.goals[0].tile, [5, 18]);
+  assert.deepEqual(map.goals[0].tile, [5, 17]);
   assert.deepEqual(
     map.buildZones.map((zone) => zone.tiles.length),
-    [48, 48],
+    [40, 40],
   );
-  for (let x = 1; x <= 8; x++) assert.equal(zoneAt(map, x, 10), 0);
+  for (let x = 1; x <= 8; x++) assert.equal(zoneAt(map, x, 12), 0);
 });
 
 test('map lookup defaults only for missing IDs and rejects unknown values', () => {

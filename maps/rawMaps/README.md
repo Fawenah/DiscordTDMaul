@@ -25,16 +25,16 @@ Each nonblank line contains one bracketed row of comma-separated cells, with an 
 [#, #, #, #, #],
 ```
 
-| Cell | Meaning |
-| --- | --- |
-| `#` | Permanent wall |
-| `.` | Walkable area where no seat can build |
-| `S;id;goalId` | Spawn connected to the specified goal |
-| `G;id` | Goal |
+| Cell            | Meaning                                       |
+| --------------- | --------------------------------------------- |
+| `#`             | Permanent wall                                |
+| `.`             | Walkable area where no seat can build         |
+| `S;id;goalId`   | Spawn connected to the specified goal         |
+| `G;id`          | Goal                                          |
 | `0` through `8` | Walkable build zone for seat 0 through seat 8 |
 
 Sheet zones are **zero-based** and match JSON seat IDs directly: `0` becomes `seatId: 0`, `1` becomes `seatId: 1`, and so on. Labels must be contiguous starting with 0; disconnected regions may use the same label. Every spawn must reach its assigned goal and every route must cross zone 0, which remains the downstream solo zone. IDs must be unique across all spawn/goal markers, using letters, numbers, underscores or hyphens, at most 64 characters. Maps use the existing bounded schema: dimensions 3–128, up to nine zones, eight spawns and eight goals. The generated supported player counts are 1 through the number of zones.
 
 Errors reject malformed tokens, uneven rows, missing goals, duplicate IDs, unreachable goals and routes bypassing the solo zone. Token errors report zero-based coordinates; row errors report the source line.
 
-Conversion produces validated **map assets**, without adding them to the game's shipped catalog. Currently camp transport/UI support two seats, and the simulation emits waves from the first spawn. Registering and playing the six-seat Fork in the Road map therefore requires a follow-up multiplayer/multi-spawn increment. The visual map editor remains planned; this tool provides the interim authoring workflow.
+Conversion produces validated **map assets**, without automatically adding them to the game's shipped catalog. Fork in the Road is now registered and playable with one through six active seats. To register another generated map, add its import and validated catalog entry in `packages/simulation/src/index.ts`, then restart the server. Camps support the selected map's player counts, up to nine seats. Waves share their total creature count across all entrances in rotation; every creature follows its entrance's goal assignment. Inactive build zones remain walkable but cannot be built in. The visual map editor remains planned; this tool provides the interim authoring workflow.

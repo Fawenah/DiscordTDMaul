@@ -7,14 +7,14 @@ import {
   type Snapshot,
 } from '@woodland/contracts';
 import { createGameServer } from '../apps/server/src/server.ts';
-import { SCENARIOS } from '../tests/fixtures/scenarios.ts';
+import { SCENARIOS, type Scenario } from '../tests/fixtures/scenarios.ts';
 
 const name = process.argv[2] ?? 'cards';
 if (!(name in SCENARIOS)) {
   console.error(`Choose a scenario: ${Object.keys(SCENARIOS).join(', ')}`);
   process.exit(1);
 }
-const preset = SCENARIOS[name as keyof typeof SCENARIOS];
+const preset: Scenario = SCENARIOS[name as keyof typeof SCENARIOS];
 const { server } = createGameServer({ simulation: structuredClone(preset.simulation) });
 // Deliberately isolated from the normal dev server and never exposed to the LAN.
 await server.listen(2568, '127.0.0.1');
@@ -23,6 +23,7 @@ try {
     protocolVersion: PROTOCOL_VERSION,
     name: 'Scenario setup',
     activeSeatCount: 1,
+    ...(preset.mapId ? { mapId: preset.mapId } : {}),
   });
   room.reconnection.enabled = false;
   let state: Snapshot | undefined;

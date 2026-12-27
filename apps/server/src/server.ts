@@ -10,7 +10,7 @@ import {
   CloseCode,
 } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { PROTOCOL_VERSION, ROOM_TYPE, type Welcome } from '@woodland/contracts';
+import { MAX_SEATS, PROTOCOL_VERSION, ROOM_TYPE, type Welcome } from '@woodland/contracts';
 import { LobbyModel } from './model.ts';
 import {
   DEFAULT_MAP_ID,
@@ -46,8 +46,13 @@ export function createGameServer(config: ServerConfig = {}) {
     onCreate(options: Record<string, unknown>) {
       if (options.protocolVersion !== PROTOCOL_VERSION)
         throw new ServerError(400, 'Please refresh: incompatible client version.');
-      if (options.activeSeatCount !== 1 && options.activeSeatCount !== 2)
-        throw new ServerError(400, 'Choose one or two active seats.');
+      if (
+        typeof options.activeSeatCount !== 'number' ||
+        !Number.isSafeInteger(options.activeSeatCount) ||
+        options.activeSeatCount < 1 ||
+        options.activeSeatCount > MAX_SEATS
+      )
+        throw new ServerError(400, `Choose between one and ${MAX_SEATS} active seats.`);
       let selectedMap;
       try {
         selectedMap = getMap(options.mapId);

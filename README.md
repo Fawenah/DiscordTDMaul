@@ -2,7 +2,7 @@
 
 A fresh cooperative maze tower defense game, built for browser multiplayer first and a Discord Activity later. Players occupy seats, build defenses in their zones, and shape enemy routes toward a shared village.
 
-The implementation has an eleven-wave run for solo or two active players plus spectators, with upgrade cards, bosses at waves 5 and 10, items, and tower evolution chains. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain.
+The implementation has a fifteen-wave run for solo or map-supported groups up to six active players plus spectators, with upgrade cards, bosses at waves 5, 10 and 15, items, and tower evolution chains. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain.
 
 Start with the [staged plan](project-planning/roadmap.md) and [decisions](project-planning/decisions.md). Workstream records:
 
@@ -12,7 +12,7 @@ Start with the [staged plan](project-planning/roadmap.md) and [decisions](projec
 - [Session log](project-planning/session-log.md)
 - [Run progression and tower variety](project-planning/run-progression.md)
 
-Implemented stack: TypeScript, Node.js, Colyseus, Vite, and Three.js. Create a solo or two-seat camp, invite friends, spectate, and build/sell towers in your seat's zone. Refresh restores your seat; releasing it lets another player inherit its towers and gold. An unexpected disconnect reserves control for 60 seconds before takeover becomes available.
+Implemented stack: TypeScript, Node.js, Colyseus, Vite, and Three.js. Create a camp with the selected map's supported player count, invite friends, spectate, and build/sell towers in your seat's zone. Fork in the Road supports one through six active seats; the original layouts support one or two. Refresh restores your seat; releasing it lets another player inherit its towers and gold. An unexpected disconnect reserves control for 60 seconds before takeover becomes available.
 
 ## Run locally
 
@@ -31,22 +31,36 @@ For friends on the same local network, open the **Network** URL printed by Vite 
 
 ## Play a match
 
-1. Choose **The Long Glade** (12×20) or **The Long Glade (Thin)** (10×20), then create a camp. Its creator gets **Village glade**, the downstream seat. Solo enables only this seat. The map stays fixed for that camp, including refresh, takeover and rematch; joining guests inherit it.
-2. Invite another player and have them take **High meadow** in a two-seat camp. A third player can watch.
+The match screen fills the viewport. The top HUD shows lives, waves, enemies and your gold; the bottom dock holds tower buttons, build/inspect/sell tools and item storage. Click an existing tower to inspect it, or use **Inspect** to examine any tile without building. The contextual panel includes a sell button for your own tower. **Camp & friends** opens seats, invitations and capacity controls; **Evolutions**, **Run upgrades** and **Guide** open their own menus. Close a menu with its close button or Escape. Menus do not pause the match. **Grid tools** keeps keyboard coordinates available for testing and accessible placement.
+
+Reward cards appear over the board. **Later** hides them so you can keep building; **Choose reward** reopens the same pending offer. The ten-second next-wave countdown remains in the HUD. Narrow screens scroll the build choices and item storage inside the dock rather than scrolling the whole page.
+
+1. Choose **The Long Glade** (12×20), **The Long Glade (Thin)** (10×19), or **Fork In The Road** (27×36), select a supported number of active seats, then create a camp. Its creator gets **Village glade**, the downstream seat. Solo enables only this seat. The map stays fixed for that camp, including refresh, takeover and rematch; joining guests inherit it. Fork supports six seats and six entrances into one village goal. Waves rotate creatures across every entrance, sharing the existing total rather than multiplying it; each creature follows its entrance's assigned goal. The rotation resets on rematch.
+2. Open **Camp & friends** to copy an invitation or take a seat. In a two-seat camp another player can take **High meadow**; Fork adds four more seats. Other connections can watch.
 3. Click a tower button, then click a cell in your zone, or enter X/Y coordinates below the map. Each seat starts with 80 gold; defenses cost 20–35 gold and simple Walls cost 5. Buttons show current damage, attacks per second, range and effects, including seat cards and evolution. Item and nearby aura bonuses belong to individual built towers and appear in inspection.
 4. The seated host clicks **Start match**. Active seats are now fixed until rematch. Any seated player clicks **Start wave 1** when ready. All later waves begin automatically after a **10-second intermission**.
 5. Towers fire automatically. Creatures walk around towers when they can; a complete blockade makes them attack adjacent towers until they can get through. Permanent walls stay intact. Building over either end of a creature's current step is rejected.
-6. Each walker kill immediately earns **2 gold for the seat whose tower lands the final hit**, including damage over time. Escaped walkers cost one shared life and give no gold. Bosses at waves 5 and 10 carry larger bounties and cost three lives on escape. Survive eleven waves to win; lose at zero lives. Completing a wave grants a **20-gold bonus to every active seat**, including vacant seats. **Sell** refunds 75% of the tower's price, rounded down.
-7. After ordinary waves choose **one of three cards** for your seat; it upgrades existing and future matching towers for this run. After the boss wave choose an **item or tower evolution**. You have until **the following wave ends** to choose, including during combat. An unchosen reward is selected randomly at that deadline. The 10-second wave break runs independently. Offers include generic rewards and rewards compatible with the towers that seat currently has built; selling the last tower of a type removes its unusable choices.
+6. Each ordinary creature kill immediately earns **2 gold for the seat whose tower lands the final hit**, including damage over time. Escaped creatures cost one shared life and give no gold. Bosses at waves 5, 10 and 15 carry larger bounties and cost three lives on escape. Survive fifteen waves to win; lose at zero lives. Completing a wave grants a **20-gold bonus to every active seat**, including vacant seats. **Sell** refunds 75% of the tower's price, rounded down.
+7. After ordinary waves choose **one of three cards** for your seat; it upgrades existing and future matching towers for this run. After bosses at waves 5 and 10 choose an **item or tower evolution**; the final boss ends the run. You have until **the following wave ends** to choose, including during combat. An unchosen reward is selected randomly at that deadline. The 10-second wave break runs independently. Offers include generic rewards and rewards compatible with the towers that seat currently has built; selling the last tower of a type removes its unusable choices. Tower-affecting cards show matching built types and concise changes such as `Dmg: 8 → 8.64` at the bottom. These are seat-level tower values before items and nearby auras; capped values are labelled.
 8. Item rewards enter visible **item storage**. Click an item, then click a compatible own tower with an empty slot. Cancel with Escape or the cancel button; invalid targets keep the item selected. Keyboard grid actions also support equipment. Items never equip automatically. To move an equipped item, **sell its tower**, returning that exact item to storage, then select and equip it elsewhere. Destruction loses the item. Evolution affects existing/future own towers of that type; choosing one branch excludes the other for this run.
 9. Refresh to reconnect, or release a seat for a replacement to inherit its exact defenses, gold, cards, items, paths, and unresolved offer. Combat and reward countdowns pause when no seat has a connected controller, then resume without catching up on paused time.
 10. After victory or defeat, the seated host can click **Start rematch**. It clears defenses, creatures, waves, economy and progression, gives the run a new reward seed, and preserves seats and the room invitation.
 
 For a reproducible solo opening, build at grid cells **(2,12), (2,14), (2,16), (4,17)** before starting. This uses the initial 80 gold. Reinvest earned gold in additional defenses and select upgrades as the run progresses. Values are preliminary tuning. Tower attacks use distance and can fire across walls. Inspection shows base/current stats, equipped item, evolution, and aura source; bosses always show health bars. The HUD reports lives, wave, incoming creatures, kills, and escapes.
 
-Build zones have outlined boundaries: green is Player 1 / Village glade, terracotta is Player 2 / High meadow. Striped grey tiles cannot be built on by anyone; raised stone tiles are permanent walls. Solo disables High meadow and renders it as striped grey. Hover or use **Inspect at cell** to read the cell's zone or restriction. The map legend matches these surfaces.
+Build zones have outlined boundaries and distinct seat colours matching the legend, towers and seat cards. Green is Player 1 / Village glade, terracotta is Player 2 / High meadow; Fork adds four more colours. Striped grey tiles cannot be built on by anyone; raised stone tiles are permanent walls. Inactive zones are striped grey and remain walkable. Hover or use **Inspect at cell** to read the cell's zone or restriction.
 
-One walking creature, four upgradeable tower types and a simple Wall are implemented:
+Five ground creature types and three distinct bosses now appear across three themed acts. Open **Wave briefing** for the upcoming/current pack, its boss and a trait guide.
+
+| Waves | Theme | Introductions and boss |
+| --- | --- | --- |
+| 1–5 | Meadow | Leaflings, fast/fragile Gale runners, mixed packs, armored Pebblebacks; Meadow Warden |
+| 6–10 | Mosswood | Regenerating Mosslings, speed/recovery and armor/recovery combinations, denser packs; Moss Elder |
+| 11–15 | Emberfall | Slow-resistant Emberlings, combined packs, all-five-species gauntlet; Ember Ancient |
+
+Stone shells indicate direct-hit armor, leafy sprouts indicate regeneration, and amber crests indicate slow resistance. Burning and fire patches bypass armor; freezes still fully stop resistant creatures. Shared species profiles and each wave's base health/speed determine final values. All creatures follow the maze and use the same severe blockade-breach rules. These encounters are preliminary playtest tuning.
+
+Four upgradeable tower types and a simple Wall are implemented:
 
 | Tower | Cost / refund | Effect |
 | --- | --- | --- |
@@ -58,15 +72,15 @@ One walking creature, four upgradeable tower types and a simple Wall are impleme
 
 Copies of the same support effect do not stack. Auras affect only their seat's attack towers; slowed creatures naturally help the whole team. Sale or destruction removes the effect. Hover or use **Inspect at cell** to see current stats, aura source, and refund. Aura placement/hover previews highlight affected grid squares in gold, restricted to the source seat; other active tower ranges remain circles. Walls show no range preview. Gold rings mark boosted towers and splash impacts show their area. Monsters carry overhead status icons: **blue hourglass = slowed**, **orange flame = burning**, **snowflake = frozen**. Multiple active effects appear together. Ground fire and Fire Bell damage also show burning; the textual effect count/legend explains the icons.
 
-Open **Evolution paths** to see each tower's two branches, prerequisites, availability, selected path and locked alternative. Rapid Fire Watchtowers require having built your own Wind Chime. Fire Bells unlock burning Watchtowers and Cinder Lobbers; Ice Bells unlock Frost Lobbers. Bells retain slow, and evolved chimes retain attack-speed auras. Paths belong to seats and persist after selling prerequisite towers. The second boss lets you select a chained evolution; wave 11 exercises it.
+Open **Evolutions** to see each tower's two branches, prerequisites, availability, selected path and locked alternative. Rapid Fire Watchtowers require having built your own Wind Chime. Fire Bells unlock burning Watchtowers and Cinder Lobbers; Ice Bells unlock Frost Lobbers. Bells retain slow, and evolved chimes retain attack-speed auras. Paths belong to seats and persist after selling prerequisite towers. The second boss lets you select a chained evolution; wave 11 exercises it.
 
 Ordinary cards have common, uncommon, rare and epic tiers. Generic options include range, shared lives, immediate gold and wave income. Repeatable kill-income cards are removed: only one very rare legendary card grants **+1% of base kill bounty**. Fractional bonuses accumulate until they earn a whole coin. The Bounty banner item adds income only to kills credited to its equipped tower. Universal items give range or wave income. Full ability and income rules are in the [feature specification](project-planning/run-progression.md).
 
-No reward improves tower health or repairs towers: complete blockades are severely punished. Walkers move 4.5–5.6 cells/second; a blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 9; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
+No reward improves tower health or repairs towers: complete blockades are severely punished. Movement varies by species; the opening Leaflings move 4.5 cells/second. A blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 11; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
 
 ## Create test map assets
 
-Export spreadsheet tile rows into `maps/rawMaps/*.txt`, then run `npm run maps:convert` to generate validated JSON in `maps/`. See the [tile format and converter instructions](maps/rawMaps/README.md). The generated Fork in the Road asset has six build zones, six spawns and one goal. Converted maps are not automatically registered for play; extra-seat transport/UI and multi-spawn wave emission remain follow-up work. A visual map editor is still planned.
+Export spreadsheet tile rows into `maps/rawMaps/*.txt`, then run `npm run maps:convert` to generate validated JSON in `maps/`. See the [tile format and converter instructions](maps/rawMaps/README.md). Fork in the Road is registered for play with six build zones, six spawns and one goal. Further converted maps need an explicit catalog entry before appearing in selection. A visual map editor is still planned.
 
 ## Build and checks
 
@@ -101,7 +115,7 @@ For manual iteration, build once and launch a repeatable checkpoint:
 ```powershell
 npm run build
 npm run scenario -- boss
-# Alternatives: cards, paths or breach
+# Alternatives: cards, paths, breach or monsters
 ```
 
 Open the printed link, join and take Village glade. These presets place example towers and recreate a seeded card draft, boss reward, two-boss path chain, or complete blockade. They are isolated on http://127.0.0.1:2568 and paused until claimed. Ctrl+C and restart to reset. Reward presets use intentionally strong test attack towers and a long following wave; they are for UI/rules checks, not balance. These are command-recreated checkpoints, not durable game saves or production debug controls. Rebuild after client changes; restarting reloads server/rule changes.
@@ -117,5 +131,5 @@ Alternatively install Playwright's browser once with `npx playwright install chr
 
 ## Current limits
 
-Matches live in one server's memory and end on restart. Camps support up to two active seats and twelve simultaneous connections. Rooms with no connected seat controller expire after ten minutes, including spectator-only camps. Guest identity has no account recovery across devices. This is a local gameplay MVP; remote deployment and Discord delivery follow the roadmap. Wave tuning and artwork are preliminary. A known non-blocking build warning concerns the size of the Three.js browser bundle.
+Matches live in one server's memory and end on restart. Camps support map-defined capacities up to nine active seats and twelve simultaneous connections, including spectators. The largest shipped map currently has six seats. Rooms with no connected seat controller expire after ten minutes, including spectator-only camps. Guest identity has no account recovery across devices. This is a local gameplay MVP; remote deployment and Discord delivery follow the roadmap. Wave tuning, six-seat balance and artwork are preliminary. A known non-blocking build warning concerns the size of the Three.js browser bundle.
 

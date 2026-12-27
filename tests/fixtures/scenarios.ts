@@ -2,6 +2,7 @@ import type { TowerType } from '@woodland/contracts';
 import type { SimulationOptions } from '@woodland/simulation';
 
 export interface Scenario {
+  mapId?: string;
   description: string;
   simulation: SimulationOptions;
   towers: { towerType: TowerType; x: number; y: number }[];
@@ -28,6 +29,35 @@ const rewardSimulation: SimulationOptions = {
 // Recreate small authoritative checkpoints through ordinary game commands.
 // These fixtures never enter the production room-creation payload or UI.
 export const SCENARIOS = {
+  monsters: {
+    description: 'All five creature types and the final boss, separated across six Fork entrances.',
+    mapId: 'fork-in-the-road',
+    simulation: {
+      startingGold: 1000,
+      waves: [
+        {
+          name: 'Visitors at the fork',
+          theme: 'Creature preview',
+          description: 'Compare shells, sprouts and ember crests at each entrance.',
+          count: 5,
+          health: 500,
+          speed: 0.5,
+          spawnInterval: 0.1,
+          reward: 20,
+          mix: [
+            { species: 'leafling', count: 1 },
+            { species: 'runner', count: 1 },
+            { species: 'armored', count: 1 },
+            { species: 'regenerator', count: 1 },
+            { species: 'steadfast', count: 1 },
+          ],
+          boss: { species: 'ember-ancient', health: 1200, speed: 0.5, bounty: 50 },
+        },
+      ],
+    },
+    towers: [],
+    ready: 'lobby',
+  },
   cards: {
     description: 'Seeded three-card draft, mixed defenses, and a long following wave.',
     simulation: rewardSimulation,

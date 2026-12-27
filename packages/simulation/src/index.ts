@@ -1,6 +1,7 @@
 import type { GameMap, Tile, Tower } from '@woodland/contracts';
 import data from '../../../maps/starter-glade.v1.json' with { type: 'json' };
 import thinData from '../../../maps/starter-glade_thin.v1.json' with { type: 'json' };
+import forkData from '../../../maps/fork-in-the-road.v1.json' with { type: 'json' };
 
 const key = (x: number, y: number) => `${x},${y}`;
 function requireMap(condition: unknown, message: string): asserts condition {
@@ -280,7 +281,7 @@ export function findRoute(map: GameMap, blocked = new Set<string>()): Tile[] {
   return spawn && goal ? routeBetween(map, spawn.tile, goal.tile, blocked) : [];
 }
 export const DEFAULT_MAP_ID = 'starter-glade';
-const mapCatalog = [validateMap(data), validateMap(thinData)];
+const mapCatalog = [validateMap(data), validateMap(thinData), validateMap(forkData)];
 
 /** Resolve only shipped maps; each room receives its own mutable copy. */
 export function getMap(mapId: unknown = undefined): GameMap {

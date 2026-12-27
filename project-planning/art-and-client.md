@@ -1,5 +1,21 @@
 # Art and client
 
+## Card value previews and wave briefing - 2026-12-27
+
+Tower-affecting run cards now end with matching currently built own tower types and concise before/after values: damage, attacks per second, range, slow, speed aura, or the legendary base-bounty bonus. Chosen evolution names are retained. The shared build-stat helper applies existing seat cards and caps; capped stats explicitly say At cap. Footers explain that values precede instance items and nearby auras. Walls, other seats and unrelated cash/life/wave-income cards are excluded. A separate preview cache refreshes these rows on construction, sale and progression changes without rebuilding focused reward buttons.
+
+The wave controls also expose the authoritative theme and a Wave briefing dialog with the current/upcoming wave name, description, creature counts and boss identity. The welcome notice now describes fifteen waves and three bosses. Shared definitions provide creature labels.
+
+Verified five focused pure-helper checks, integrated TypeScript typecheck, production Vite build, and one 4.3-second browser case covering footer placement, values, own Watchtower and removal after sale while the offer persists. Screenshot saved to test-results/card-value-previews.png. Broader wave behavior and integrated documentation are owned by the overseer; no complete match was replayed.
+
+## Map-defined seats and ownership colors — 2026-12-27
+
+Implemented map-driven player-count choices for both camp creation and host capacity changes. Changing maps preserves an already valid choice; otherwise the picker prefers two seats when supported, then the first supported count. The server snapshot supplies in-room counts and seat labels. Seat numbering now extends beyond the original two seats.
+
+A shared nine-color palette supplies matching terrain, tower ownership, seat-card borders and legend swatches. The original green/terracotta colors and first two zone labels remain. The legend includes every map build zone, labels its player number, and marks inactive zones with the existing striped no-building surface. Additional zone boundaries use darker variants of their own color. Existing spawn and goal rendering already iterates all map markers.
+
+Verified `npm run typecheck` against the integrated workspace; changed client files formatted with Prettier. The overseer owns the focused expanded-map multiplayer/browser check. No full match replay or physical-device checks were run by this workstream.
+
 ## 2026-12-27 — Overhead status icons and Wall controls
 
 Implemented shared, original CanvasTexture icons on camera-facing sprites above monsters: blue hourglass for slow, orange flame for burning and white snowflake for freeze. Concurrent statuses form a centered row above the health bar; freeze/slow can coexist. The shared status helper uses authoritative slow sources/timers and active ground fire/Fire Bell areas, so continuous fire is visible without a lingering burn timer. Text counts use the same helper and explain icon meanings. Three textures/materials are reused across creatures and disposed with the board; markers are static with reduced motion. The existing slow ring/freeze body cue remains, and the old redundant burning cone was removed.
@@ -97,3 +113,19 @@ Validation: changed client files formatted with Prettier and `npm run typecheck`
 Replaced the sidebar list with a full-width collapsible evolution tree below the board and sidebar, as requested. Four illustrated base nodes each fork into two connected evolution nodes. Existing eligibility, selected and locked states remain seat-specific, with text labels and a legend. Cross-tower prerequisites are clickable links to the required base or evolution, with a highlighted destination. Selection remains in boss rewards. On narrow screens the tree uses one column of tower families and scrolls inside its own region. No simulation or protocol changes.
 
 Verified production build/typecheck, existing short two-browser Wall/status check (6.8 seconds, including four evolution groups), and a direct 390px browser check of contained horizontal scrolling, placement below the board, eight branches and Fire Bell prerequisite navigation. Desktop screenshot inspected. No full match or simulation suite rerun.
+
+
+## Viewport game interface - 2026-12-27
+
+Replaced the scrolling match page with a viewport-sized game shell. Compact header/HUD displays village lives, wave, incoming/on-path counts, kills/escapes, connection and seat gold. Board receives the remaining height; bottom dock exposes tower buttons and attributes, build/inspect/sell/reset tools and item storage. Narrow screens scroll build choices and inventory internally. The welcome page keeps its existing layout. New game-ui.ts owns match markup and native menu wiring; game.css scopes the game layout.
+
+Camp & friends, evolution tree, run upgrades, guide/legend and keyboard Grid tools now live in accessible native dialogs. Escape closes and restores focus; matches continue while menus are open. Contextual details pin on click, show authoritative tower stats/effects/items and offer own-tower sale; Inspect examines cells without building, including spectators and finished matches. Grid tools mirror inspection and command feedback inside the modal. Reward tray appears over the board, can be hidden with Later and reopened without rerolling or changing the server deadline. Intermission time stays in the HUD. Toasts expire, while connection status and errors remain available through their normal controls.
+
+Verified seven distinct focused browser scenarios across two batches: desktop/390px no-overflow layout, every menu and Escape/focus return, contextual/grid inspection, spectator claim/release, reward hide/reopen/selection, both short card/item checkpoints, Wall/status integration, Fork six-seat takeover/reconnect/multiple entrances and Thin map retention. Initial five passed in 34.7 seconds; final UI/maps batch of four passed in 50.4 seconds (two UI cases repeated after final refinements). Desktop, narrow, reward and six-seat screenshots inspected. Production build/typecheck, formatting and whitespace checks pass. Broad browser suites were adapted to real menu controls but not run; no full match, balance or remote-device test.
+
+
+## Creature silhouettes and fifteen-wave briefing - 2026-12-27
+
+Added original static low-poly models shared by species: teal lean Gale runners with swept ears/tail, broad slate Pebbleback shells, sprouting green Mosslings, amber-crested Emberlings, and three bosses with branching antlers, mushroom caps or plated ember crests. Shared geometry/materials are disposed with the board. Existing active slow/burn/freeze rows and persistent boss health bars remain, raised above the taller boss silhouettes. Wave briefing lists current/upcoming named packs, counts, boss and a concise trait guide. Mobile wave controls wrap to keep briefing, countdown and reward reopening reachable.
+
+Verified combined six-entrance creature fixture in Chrome, inspected live variants and briefing screenshots. Card footer screenshot inspected: readable tower names and Dmg/Atk/s/Range/Slow/Speed aura changes below the reward description, with caps and before-items/auras note. Unit checks cover rarity, existing cards, ownership, Walls, scopes, caps and sale refresh. Four targeted browser cases passed across card preview (4.3 seconds) and final creature/HUD/mobile/reward batch (3 cases, 19 seconds). Production build/typecheck and formatting pass. Fifteen-wave balance and physical-device readability remain real-player checks.

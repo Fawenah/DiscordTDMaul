@@ -1,0 +1,953 @@
+/* The welcome page keeps its own layout; a connected camp is a viewport-sized game. */
+body.in-game {
+  overflow: hidden;
+  min-width: 320px;
+  background: #dce1ce;
+}
+
+body.in-game .app {
+  max-width: none;
+  margin: 0;
+  padding: 0;
+}
+
+body.in-game .topbar,
+body.in-game footer {
+  display: none;
+}
+
+body.in-game main {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.game-shell {
+  display: grid;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+  height: 100dvh;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  --dock-height: 188px;
+}
+
+.game-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 51px;
+  padding: 9px 20px;
+  background: #284b3d;
+  color: #fff6db;
+  box-shadow: inset 0 -3px #1e3c30;
+}
+
+.game-heading > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.game-heading h1,
+.game-heading h2 {
+  margin: 0;
+  color: inherit;
+  font-size: 1.22rem;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.game-heading .badge {
+  background: #3b5f4c;
+  border-color: #69836b;
+  color: #f3edcf;
+}
+
+.game-heading .eyebrow {
+  color: #c8d3ad;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.game-heading .connection {
+  color: #e4e6cc;
+  white-space: nowrap;
+  font-size: 0.65rem;
+}
+
+.board-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 14px;
+  padding: 5px 9px;
+  border-radius: 5px;
+  background: #fffcf0dc;
+  color: #52644d;
+  font-size: 0.65rem;
+  pointer-events: none;
+}
+
+.dock-tip {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 0.68rem;
+}
+
+.dialog-feedback {
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: #eaf0df;
+  font-size: 0.78rem;
+}
+
+.dialog-feedback.error {
+  background: #fae9db;
+  color: #884936;
+}
+
+.game-nav {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.game-nav button {
+  padding: 6px 11px;
+  font-size: 0.74rem;
+  font-weight: 500;
+  background: #355a48;
+  border-color: #6b8165;
+  color: #fff6db;
+  border-radius: 6px;
+}
+
+.game-nav button:hover:not(:disabled) {
+  background: #4a7056;
+  border-color: #a7b18b;
+}
+
+.game-hud {
+  display: flex;
+  align-items: stretch;
+  min-width: 0;
+  background: #f4efd9;
+  border-bottom: 1px solid #c8c8ad;
+}
+
+.game-hud .battle-hud {
+  flex: 1;
+  margin: 0;
+  padding: 8px 20px;
+  gap: 20px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.game-hud .battle-hud > div {
+  min-width: 0;
+}
+
+.game-hud .battle-hud span,
+.game-hud .battle-hud small {
+  font-size: 0.62rem;
+  line-height: 1.35;
+}
+
+.game-hud .battle-hud strong {
+  display: inline-block;
+  margin: 1px 5px 1px 0;
+  font-size: 1.25rem;
+  line-height: 1.15;
+}
+
+.game-hud .battle-hud progress {
+  max-width: 124px;
+  height: 4px;
+  margin-top: 3px;
+}
+
+.player-hud {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 175px;
+  max-width: 32%;
+  padding: 7px 20px;
+  border-left: 1px solid #d5d3b9;
+}
+
+.player-hud #your-role {
+  margin: 0;
+  color: #52644d;
+  font-size: 0.7rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.player-hud #gold-value {
+  color: #87601f;
+  font-size: 1.15rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-shell > .wave-controls {
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+  min-height: 35px;
+  padding: 5px 20px;
+  margin: 0;
+  background: #fffcf0;
+  border-bottom: 1px solid #cbd0ba;
+}
+
+.game-shell .wave-controls p {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  min-width: 0;
+}
+
+.game-shell .wave-controls button {
+  padding: 5px 11px;
+  border-radius: 5px;
+  font-size: 0.72rem;
+}
+
+.game-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: #dce1ce;
+}
+
+.game-stage .board-wrap {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+}
+
+.game-stage #board {
+  height: 100%;
+  min-height: 0;
+}
+
+.game-stage .board-caption {
+  position: absolute;
+  inset: auto auto 10px 14px;
+  max-width: calc(100% - 28px);
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid #c3c9b0;
+  border-radius: 5px;
+  background: #fffcf0e6;
+  font-size: 0.64rem;
+  pointer-events: none;
+}
+
+.inspection-panel {
+  position: absolute;
+  right: 16px;
+  bottom: 14px;
+  z-index: 3;
+  width: min(335px, calc(100% - 28px));
+  max-height: 48%;
+  overflow: auto;
+  border: 1px solid #aebda0;
+  border-radius: 10px;
+  background: #fffcf0f5;
+  box-shadow: 0 5px 22px #263e3224;
+  padding: 10px 12px;
+}
+
+.inspection-panel .panel-heading {
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.inspection-panel h2 {
+  font-size: 0.95rem;
+  margin: 0;
+}
+
+.inspection-panel button {
+  padding: 3px 8px;
+  font-size: 0.75rem;
+}
+
+.inspection-panel #tower-inspection {
+  min-height: 0;
+  max-height: 140px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  font-size: 0.72rem;
+  line-height: 1.6;
+}
+
+.game-stage .reward-panel {
+  position: absolute;
+  z-index: 5;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(780px, calc(100% - 32px));
+  max-height: calc(100% - 26px);
+  overflow: auto;
+  padding: 14px;
+  margin: 0;
+  box-shadow: 0 10px 35px #263e3238;
+}
+
+.game-stage .reward-panel .panel-heading {
+  margin-bottom: 6px;
+}
+
+.game-stage .reward-panel p {
+  margin: 0 0 8px;
+}
+
+.game-stage .reward-card {
+  min-height: 140px;
+  gap: 7px;
+  padding: 12px;
+}
+
+.game-stage .reward-card strong {
+  font-size: 1rem;
+}
+
+.game-stage .reward-card .reward-tower-preview {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  margin-top: auto;
+  padding-top: 9px;
+  border-top: 1px solid #71826855;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.game-stage .reward-tower-preview > span {
+  display: grid;
+  gap: 1px;
+}
+
+.game-stage .reward-tower-preview b {
+  color: #35523d;
+}
+
+.game-stage .reward-tower-preview > small {
+  font-size: 0.63rem;
+  font-weight: normal;
+  opacity: 0.8;
+}
+
+.game-dock {
+  position: relative;
+  z-index: 6;
+  min-width: 0;
+  padding: 7px 16px 9px;
+  padding-bottom: max(9px, env(safe-area-inset-bottom));
+  border-top: 3px solid #74836a;
+  background: #eee9d6;
+  box-shadow: 0 -4px 18px #364d2e14;
+}
+
+.game-dock .dock-toolbar {
+  margin: 0 0 7px;
+  min-height: 25px;
+  gap: 7px;
+}
+
+.game-dock .dock-toolbar button {
+  padding: 5px 10px;
+  font-size: 0.72rem;
+  border-radius: 5px;
+}
+
+.dock-content {
+  display: grid;
+  grid-template-columns: minmax(0, 2.8fr) minmax(210px, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.game-dock .tower-picker {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  gap: 5px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.game-dock .tower-buttons {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 7px;
+  padding: 2px 3px 4px;
+}
+
+.game-dock .tower-button {
+  grid-template-columns: 25px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  align-items: center;
+  justify-items: start;
+  gap: 2px 6px;
+  min-width: 0;
+  height: 99px;
+  padding: 8px;
+  border-radius: 7px;
+  box-shadow: 0 2px 0 #c6c7ad;
+}
+
+.game-dock .tower-button[aria-pressed='true'] {
+  box-shadow:
+    0 2px 0 #416c56,
+    inset 0 0 0 1px #fff9db;
+}
+
+.game-dock .tower-icon {
+  grid-row: 1 / 3;
+  grid-column: 1;
+  width: 24px;
+  height: 27px;
+  margin: 0;
+}
+
+.game-dock .tower-icon.wall {
+  height: 20px;
+  width: 25px;
+}
+
+.game-dock .tower-name {
+  font-size: 0.73rem;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.game-dock .tower-price {
+  grid-column: 2;
+  font-size: 0.68rem;
+}
+
+.game-dock .tower-role {
+  display: none;
+}
+
+.game-dock .tower-attributes {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  grid-column: 1 / -1;
+  overflow: hidden;
+  width: 100%;
+  text-align: left;
+  font-size: 0.63rem;
+  line-height: 1.4;
+}
+
+.game-dock #tower-description {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.65rem;
+  line-height: 1.4;
+  padding: 0 3px;
+}
+
+.game-dock .inventory {
+  min-width: 0;
+  border-left: 1px solid #c8cbb2;
+  padding: 1px 0 0 16px;
+}
+
+.game-dock .inventory h2 {
+  font-size: 0.91rem;
+  margin: 0 0 5px;
+}
+
+.game-dock #item-storage {
+  display: flex;
+  align-items: stretch;
+  gap: 7px;
+  min-width: 0;
+  max-height: 85px;
+  overflow: auto;
+  padding: 3px;
+}
+
+.game-dock #item-storage > p {
+  margin: 0;
+  font-size: 0.68rem;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
+.game-dock .stored-item {
+  flex: 0 0 145px;
+  gap: 3px;
+  margin: 0;
+  padding: 7px;
+  font-size: 0.69rem;
+  border-radius: 6px;
+}
+
+.game-dock .stored-item span {
+  font-size: 0.64rem;
+  line-height: 1.35;
+}
+
+.game-dock .stored-item small {
+  font-size: 0.6rem;
+}
+
+.game-dock #item-selection {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(540px, calc(100% - 28px));
+  margin: 0;
+  padding: 10px 13px;
+  box-shadow: 0 5px 20px #263e3224;
+}
+
+.game-dock #item-selection p {
+  margin: 0 0 6px;
+  font-size: 0.75rem;
+}
+
+.game-dock #cancel-item {
+  padding: 5px 9px;
+  font-size: 0.7rem;
+}
+
+.game-dialog {
+  width: min(690px, 92dvw);
+  max-width: 92dvw;
+  max-height: 85dvh;
+  overflow: auto;
+  border: 1px solid #97a186;
+  border-radius: 14px;
+  background: #fffcf0;
+  color: var(--ink);
+  padding: 22px;
+  box-shadow: 0 18px 70px #182f3659;
+}
+
+.game-dialog::backdrop {
+  background: #152b266b;
+  backdrop-filter: blur(3px);
+}
+
+.dialog-heading {
+  position: sticky;
+  top: -22px;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 0 0 12px;
+  margin-bottom: 12px;
+  background: #fffcf0;
+  border-bottom: 1px solid var(--line);
+}
+
+.dialog-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.dialog-heading button {
+  padding: 6px 10px;
+  font-size: 0.78rem;
+}
+
+.game-dialog .panel {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  margin-bottom: 20px;
+}
+
+.game-dialog #seats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px;
+}
+
+.game-dialog .seat {
+  min-width: 0;
+  margin: 0;
+}
+
+.game-dialog #host-controls {
+  margin-bottom: 16px;
+}
+
+#paths-dialog {
+  width: min(1320px, 94dvw);
+  max-width: 94dvw;
+}
+
+#paths-dialog .evolution-panel {
+  margin: 0;
+}
+
+#guide-dialog .map-legend {
+  margin-bottom: 20px;
+}
+
+#guide-dialog .effect-status {
+  margin: 12px 0;
+}
+
+body.in-game #status {
+  position: fixed;
+  top: 161px;
+  left: 50%;
+  z-index: 9;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(640px, calc(100% - 30px));
+  min-height: 0;
+  margin: 0;
+  padding: 8px 13px;
+  border: 1px solid #b1bda0;
+  border-radius: 8px;
+  background: #fffcf2f5;
+  box-shadow: 0 4px 16px #324b3221;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+body.in-game #status:empty {
+  display: none;
+}
+
+body.in-game #status.error {
+  border-color: #bf9c87;
+  background: #fff4e9;
+}
+
+body.in-game #recovery {
+  position: fixed;
+  z-index: 10;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(400px, calc(100% - 32px));
+  justify-content: center;
+  padding: 20px;
+  background: #fffcf4;
+  border: 2px solid #b4a874;
+  border-radius: 12px;
+  box-shadow: 0 10px 60px #263e3259;
+}
+
+@media (max-width: 1000px) {
+  .game-heading {
+    padding-inline: 12px;
+  }
+
+  .game-hud .battle-hud {
+    gap: 12px;
+    padding-inline: 12px;
+  }
+
+  .player-hud {
+    padding-inline: 12px;
+    min-width: 150px;
+  }
+
+  .game-dock {
+    padding-inline: 10px;
+  }
+
+  .dock-content {
+    grid-template-columns: minmax(0, 1fr) 175px;
+    gap: 10px;
+  }
+
+  .game-dock .inventory {
+    padding-left: 10px;
+  }
+
+  .game-dock .tower-buttons {
+    grid-template-columns: repeat(5, minmax(117px, 1fr));
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .game-heading {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 7px 10px;
+    min-height: 68px;
+  }
+
+  .game-heading > div {
+    gap: 7px;
+  }
+
+  .game-heading h1,
+  .game-heading h2 {
+    font-size: 1rem;
+  }
+
+  .game-nav {
+    width: 100%;
+    gap: 5px;
+  }
+
+  .game-nav button {
+    flex: 1;
+    padding: 4px 7px;
+    font-size: 0.65rem;
+  }
+
+  .game-hud .battle-hud {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+    padding: 7px 9px;
+  }
+
+  .game-hud .battle-hud span,
+  .game-hud .battle-hud small {
+    font-size: 0.55rem;
+  }
+
+  .game-hud .battle-hud strong {
+    font-size: 1rem;
+  }
+
+  .player-hud {
+    min-width: 87px;
+    max-width: 27%;
+    padding: 6px 8px;
+  }
+
+  .player-hud #your-role {
+    font-size: 0.58rem;
+  }
+
+  .player-hud #gold-value {
+    font-size: 0.95rem;
+  }
+
+  .game-shell > .wave-controls {
+    padding: 5px 9px;
+    gap: 7px;
+    min-height: 39px;
+    flex-wrap: wrap;
+  }
+
+  .game-shell .wave-controls p {
+    font-size: 0.64rem;
+    flex: 1 1 150px;
+  }
+
+  .game-shell .wave-controls button {
+    padding: 5px 7px;
+    font-size: 0.66rem;
+  }
+
+  .game-dock {
+    padding: 5px 6px 7px;
+    padding-bottom: max(7px, env(safe-area-inset-bottom));
+  }
+
+  .game-dock .dock-toolbar {
+    gap: 4px;
+    margin-bottom: 4px;
+  }
+
+  .game-dock .dock-toolbar button {
+    padding: 5px 6px;
+    font-size: 0.64rem;
+  }
+
+  .dock-content {
+    grid-template-columns: minmax(0, 1fr) 108px;
+    gap: 5px;
+  }
+
+  .game-dock .tower-buttons {
+    grid-template-columns: repeat(5, 116px);
+    gap: 5px;
+  }
+
+  .game-dock .tower-button {
+    height: 94px;
+    padding: 6px;
+  }
+
+  .game-dock .inventory {
+    padding-left: 6px;
+  }
+
+  .game-dock .inventory h2 {
+    font-size: 0.8rem;
+  }
+
+  .game-dock .stored-item {
+    flex-basis: 94px;
+    padding: 5px;
+  }
+
+  .game-dock .stored-item span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .game-stage .board-caption {
+    inset-inline: 8px;
+    max-width: none;
+    font-size: 0.57rem;
+    padding: 4px 6px;
+  }
+
+  .inspection-panel {
+    right: 8px;
+    bottom: 9px;
+    padding: 8px 10px;
+    max-height: 52%;
+  }
+
+  .game-stage .reward-panel {
+    width: calc(100% - 16px);
+    top: 8px;
+    max-height: calc(100% - 16px);
+    padding: 10px;
+  }
+
+  .game-stage .reward-choices {
+    grid-template-columns: repeat(3, minmax(135px, 1fr));
+    overflow-x: auto;
+    padding: 3px;
+  }
+
+  .game-stage .reward-card {
+    min-height: 145px;
+    padding: 9px;
+  }
+
+  .game-stage .reward-card strong {
+    font-size: 0.87rem;
+  }
+
+  .game-stage .reward-card span {
+    font-size: 0.72rem;
+  }
+
+  .game-dialog {
+    width: 94dvw;
+    max-width: 94dvw;
+    max-height: 88dvh;
+    padding: 15px;
+  }
+
+  .dialog-heading {
+    top: -15px;
+  }
+
+  .dialog-heading h2 {
+    font-size: 1.15rem;
+  }
+
+  .game-dialog #seats {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  body.in-game #status {
+    top: 181px;
+    font-size: 0.67rem;
+  }
+}
+
+@media (max-height: 600px) and (min-width: 601px) {
+  .game-heading {
+    min-height: 38px;
+    padding-block: 4px;
+  }
+
+  .game-heading h1,
+  .game-heading h2 {
+    font-size: 1rem;
+  }
+
+  .game-hud .battle-hud {
+    padding-block: 4px;
+  }
+
+  .game-hud .battle-hud strong {
+    font-size: 1rem;
+  }
+
+  .game-hud .battle-hud small {
+    display: inline;
+  }
+
+  .player-hud {
+    padding-block: 3px;
+  }
+
+  .game-shell > .wave-controls {
+    min-height: 28px;
+    padding-block: 3px;
+  }
+
+  .game-dock {
+    padding-block: 4px;
+  }
+
+  .game-dock .dock-toolbar {
+    margin-bottom: 3px;
+  }
+
+  .game-dock .tower-button {
+    height: 73px;
+    padding: 5px 7px;
+  }
+
+  .game-dock .tower-attributes {
+    -webkit-line-clamp: 1;
+  }
+
+  .game-dock #tower-description {
+    display: none;
+  }
+
+  .game-dock #item-storage {
+    max-height: 61px;
+  }
+
+  .game-dock .stored-item span {
+    display: none;
+  }
+
+  body.in-game #status {
+    top: 127px;
+  }
+}

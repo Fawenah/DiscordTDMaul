@@ -1,3 +1,4 @@
+import { openDialog, closeDialogs } from './game-ui-helpers.ts';
 import { test, expect } from '@playwright/test';
 import { createGameServer } from '../../apps/server/src/server.ts';
 import { SCENARIOS } from '../fixtures/scenarios.ts';
@@ -20,14 +21,17 @@ test('short evolution chain shows prerequisites, locks and active ground fire', 
     await page.locator('#capacity').selectOption('1');
     await page.locator('#create-room').click();
     await expect(page.locator('#your-role')).toContainText('Village glade');
-    await page.locator('#evolution-paths summary').click();
+    await openDialog(page, 'paths');
+    await closeDialogs(page);
     await expect(path('swift-watch')).toHaveAttribute('data-path-state', 'missing');
     await expect(path('swift-watch')).toContainText('Wind chime');
     for (const tower of preset.towers) {
       await page.locator(`[data-tower-type="${tower.towerType}"]`).click();
+      await openDialog(page, 'grid');
       await page.locator('#cell-x').fill(String(tower.x));
       await page.locator('#cell-y').fill(String(tower.y));
       await page.locator('#cell-action').click();
+      await closeDialogs(page);
       await expect(page.locator('#status')).toHaveText('Tower placed.');
     }
     await expect(path('swift-watch')).toHaveAttribute('data-path-state', 'available');
@@ -35,11 +39,15 @@ test('short evolution chain shows prerequisites, locks and active ground fire', 
     await expect(path('scatter-stone')).toContainText('Fire Bell');
     // Historical prerequisites survive sale; target-type eligibility still needs a live tower.
     await page.locator('#sell-mode').click();
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     await expect(path('swift-watch')).toHaveAttribute('data-path-state', 'available');
     await expect(path('storm-song')).toHaveAttribute('data-path-state', 'missing');
     await page.locator('[data-tower-type="wind-chime"]').click();
+    await openDialog(page, 'grid');
     await page.locator('#cell-action').click();
+    await closeDialogs(page);
     await expect(path('storm-song')).toHaveAttribute('data-path-state', 'available');
     await page.locator('#start-match').click();
     await page.locator('#start-wave').click();
@@ -54,7 +62,8 @@ test('short evolution chain shows prerequisites, locks and active ground fire', 
     await expect(path('heavy-stone')).toHaveAttribute('data-path-state', 'missing');
     await page.reload();
     await expect(page.locator('#your-role')).toContainText('Village glade');
-    await page.locator('#evolution-paths summary').click();
+    await openDialog(page, 'paths');
+    await closeDialogs(page);
     await expect(path('wide-dew')).toHaveAttribute('data-path-state', 'selected');
     const cinder = page
       .locator('#reward-choices [data-choice-kind="variant"]')

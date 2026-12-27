@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import {
   PROTOCOL_VERSION,
   RESERVATION_MS,
+  MAX_SEATS,
   isTowerType,
   type Action,
   type Command,
@@ -21,7 +22,7 @@ interface Session {
   commands: Map<string, { fingerprint: string; result: CommandResult }>;
 }
 interface Options {
-  activeSeatCount?: 1 | 2;
+  activeSeatCount?: number;
   mapId?: string;
   reservationMs?: number;
   now?: () => number;
@@ -99,7 +100,8 @@ function parseCommand(raw: unknown): Command | null {
       break;
     }
     case 'setCapacity':
-      if (!exact(a, ['type', 'count']) || (a.count !== 1 && a.count !== 2)) return null;
+      if (!exact(a, ['type', 'count']) || !integer(a.count) || a.count < 1 || a.count > MAX_SEATS)
+        return null;
       action = { type: a.type, count: a.count };
       break;
     case 'startMatch':
@@ -119,14 +121,7 @@ export class LobbyModel {
   private readonly reservationMs: number;
   private readonly sessions = new Map<string, Session>();
   private readonly tokens = new Map<string, string>();
-  private readonly seats: SeatControl[] = [0, 1].map((id) => ({
-    id,
-    label: id === 0 ? 'Village glade' : 'High meadow',
-    status: 'available',
-    occupant: null,
-    controllerId: null,
-    reservedUntil: null,
-  }));
+  private readonly seats: SeatControl[];
   private readonly game: GameSimulation;
   private get activeSeatCount() {
     return this.game.activeSeatCount;
@@ -143,12 +138,25 @@ export class LobbyModel {
     options: Options = {},
   ) {
     if (!identifier(roomId)) throw new Error('Invalid room ID.');
+    const map = getMap(options.mapId);
+    const capacity = options.activeSeatCount ?? 1;
     if (
-      options.activeSeatCount !== undefined &&
-      options.activeSeatCount !== 1 &&
-      options.activeSeatCount !== 2
+      !integer(capacity) ||
+      capacity < 1 ||
+      capacity > MAX_SEATS ||
+      !map.supportedPlayerCounts.includes(capacity)
     )
       throw new Error('Invalid seat capacity.');
+    this.seats = [...map.buildZones]
+      .sort((a, b) => a.seatId - b.seatId)
+      .map(({ seatId: id }) => ({
+        id,
+        label: id === 0 ? 'Village glade' : id === 1 ? 'High meadow' : `Player ${id + 1}`,
+        status: 'available',
+        occupant: null,
+        controllerId: null,
+        reservedUntil: null,
+      }));
     this.now = options.now ?? Date.now;
     this.reservationMs = options.reservationMs ?? RESERVATION_MS;
     if (
@@ -157,7 +165,7 @@ export class LobbyModel {
       this.reservationMs > 86_400_000
     )
       throw new Error('Invalid reservation duration.');
-    this.game = new GameSimulation(getMap(options.mapId), options.activeSeatCount ?? 1, {
+    this.game = new GameSimulation(map, capacity, {
       ...options.simulation,
       seed: options.simulation?.seed ?? Math.floor(Math.random() * 0x1_0000_0000),
     });
@@ -323,7 +331,7 @@ export class LobbyModel {
         action.count < this.activeSeatCount &&
         this.seats.slice(action.count, this.activeSeatCount).some((s) => s.status !== 'available')
       )
-        return fail('SEAT_IN_USE', 'Release and clear the upstream seat first.');
+        return fail('SEAT_IN_USE', 'Release and clear the seats being disabled first.');
       return this.game.setCapacity(action.count);
     }
     if (!owned) return fail('SPECTATOR', 'Take a seat before changing the board.');
