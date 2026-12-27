@@ -648,7 +648,7 @@ body.in-game #status.error {
   background: #fff4e9;
 }
 
-body.in-game #recovery {
+#recovery {
   position: fixed;
   z-index: 10;
   top: 50%;
@@ -661,6 +661,19 @@ body.in-game #recovery {
   border: 2px solid #b4a874;
   border-radius: 12px;
   box-shadow: 0 10px 60px #263e3259;
+}
+
+#recovery h2 {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+}
+#recovery p {
+  line-height: 1.5;
+  margin: 0 0 16px;
+}
+#recovery .toolbar {
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 @media (max-width: 1000px) {

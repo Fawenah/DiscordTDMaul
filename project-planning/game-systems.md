@@ -1,5 +1,11 @@
 # Game systems and maps
 
+## Density checkpoint configuration - 2026-12-27
+
+Raised the server-owned configured-wave ordinary creature ceiling from 200 to 600, including consistent mixture bounds, for real 120/300/600 single-simulation benchmarks. Default fifteen-wave content remains unchanged; optional bosses remain additional to the ordinary count. There is no client-supplied wave configuration or production debug command. A focused check spawns all 600 creatures through ordinary fixed steps with no leaks/errors and rejects invalid counts above the bound, fractions and nonfinite values. Stress fixtures use six entrances, 48 real towers, five species, high health and speed 0.1 to preserve exact populations during recording.
+
+Node measurements at 600 creatures showed approximately 1.2 ms p95 simulation steps and 3.3 ms p95 snapshot generation in the final checkpoint; rendering was the clearer bottleneck. Retained existing shared goal-distance fields, combat scans and stat calculations. No gameplay balance or targeting changes. New density/fixture checks plus existing enemy-wave rules pass; full details and measurement limitations are in performance.md and the session log.
+
 ## 2026-12-27 — Wall blocker
 
 Implemented `wall` / blocker role: cost 5, refund 3, 100 health, zero range/damage/attack rate/support effects. Uses normal ownership, occupancy, navigation and breach rules. No evolution definitions, card stat modifiers or item attachment, including universal items and direct reward targets. Generic seat gold/life rewards remain seat rewards. Walls count toward Bounty Chime's current live-building count but cannot receive auras themselves. Protocol is 9. New targeted wall tests cover price/refund, invalid placement, blockade destruction, zero enemy damage, generic-card exclusion and rejected item assignment. `npm run test:walls` also covers server permission/deduplication and client status mapping; six checks pass in 0.19 seconds. No full simulation runs were needed.

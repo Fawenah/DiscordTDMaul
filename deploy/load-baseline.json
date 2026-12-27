@@ -1,0 +1,52 @@
+{
+  "scenario": {
+    "clients": 6,
+    "initialTowers": 48,
+    "maximumCreatures": 120,
+    "peakObservedCreatures": 120,
+    "map": "fork-in-the-road",
+    "warmupSeconds": 3,
+    "measurementSeconds": 10.007,
+    "finalTowers": 48,
+    "finalPhase": "wave"
+  },
+  "runtime": {
+    "node": "v24.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "protocolVersion": 11
+  },
+  "server": {
+    "activeRooms": 1,
+    "simulationSteps": 201,
+    "simulationStepsPerSecond": 20.086,
+    "tickDurationMsSinceStartup": {
+      "p50": 0.1562999999987369,
+      "p95": 0.3040999999993801,
+      "max": 3.231800000000021
+    },
+    "snapshots": 100,
+    "clientSnapshotDeliveries": 600,
+    "uncompressedJsonDeliveryBytes": 37634880,
+    "loopbackTcpOutboundBytes": 28647732,
+    "aggregateOutboundKiBPerSecond": 2795.68,
+    "averagePerClientKiBPerSecond": 465.947,
+    "projectedAggregateGiBPerHourAtThisLoad": 9.598
+  },
+  "processIncludingClients": {
+    "cpuPercentOfOneCore": 6.086,
+    "rssStartMiB": 129.398,
+    "rssEndMiB": 151.828,
+    "heapUsedEndMiB": 46.302,
+    "eventLoopDelayMs": {
+      "p95": 17.891,
+      "max": 20.66
+    }
+  },
+  "limitations": [
+    "Server and six simulated clients share one process; CPU/RSS are not isolated server measurements.",
+    "Tick percentile samples include setup and warmup and are bounded; not a hosting capacity guarantee.",
+    "TCP bytes cover local HTTP/WebSocket framing without TLS, not browser rendering or internet latency.",
+    "High-density fixed checkpoint; hourly traffic projection is not a forecast of an entire match."
+  ]
+}

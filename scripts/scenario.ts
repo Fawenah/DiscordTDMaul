@@ -1,6 +1,8 @@
 import { Client } from '@colyseus/sdk';
 import {
   PROTOCOL_VERSION,
+  SnapshotReceiver,
+  type StateMessage,
   ROOM_TYPE,
   type Action,
   type CommandResult,
@@ -28,7 +30,18 @@ try {
   room.reconnection.enabled = false;
   let state: Snapshot | undefined;
   const results = new Map<string, CommandResult>();
-  room.onMessage<Snapshot>('snapshot', (value) => (state = value));
+  const receiver = new SnapshotReceiver();
+  let resyncing = false;
+  room.onMessage<StateMessage>('state', (frame) => {
+    const next = receiver.receive(frame);
+    if (!next) {
+      if (!resyncing) room.send('sync');
+      resyncing = true;
+      return;
+    }
+    resyncing = false;
+    state = next;
+  });
   room.onMessage('welcome', () => {});
   room.onMessage<CommandResult>('result', (value) => results.set(value.id, value));
   room.send('sync');

@@ -1,0 +1,6 @@
+# Example for a Linux host with DNS pointing GAME_DOMAIN at that host.
+# Set PUBLIC_ORIGIN=https://<GAME_DOMAIN> for the game service.
+{$GAME_DOMAIN} {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:2567
+}

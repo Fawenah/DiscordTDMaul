@@ -65,8 +65,11 @@ test('Fork camp supports six seats, colored zones, takeover and multiple entranc
     await guest.locator('#start-match').click();
     await owner.locator('#start-wave').click();
     await expect(owner.locator('#enemy-count')).toHaveText('6');
-    await owner.screenshot({ path: 'test-results/fork-six-seat-camp.png', fullPage: true });
     expect(errors).toEqual([]);
+    // Software-rendered WebGL capture can stall independently of the gameplay
+    // assertions above. Request this diagnostic artifact explicitly when needed.
+    if (process.env.CAPTURE_GAME_SCREENSHOTS === '1')
+      await owner.screenshot({ path: 'test-results/fork-six-seat-camp.png', fullPage: true });
   } finally {
     await Promise.all(contexts.map((context) => context.close()));
     await server.gracefullyShutdown(false);

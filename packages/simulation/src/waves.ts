@@ -1,6 +1,9 @@
 import { ENEMY_SPECIES, type EnemySpecies, type WaveInfo } from '@woodland/contracts';
 import type { WaveDefinition } from './game.ts';
 
+/** Server-owned wave configuration bound, including local density checkpoints. */
+export const MAX_WAVE_CREATURES = 600;
+
 const wave = (
   theme: string,
   name: string,
@@ -220,7 +223,7 @@ export function validateWaveMetadata(w: WaveDefinition) {
           !ENEMY_SPECIES.includes(entry.species) ||
           !Number.isInteger(entry.count) ||
           entry.count < 1 ||
-          entry.count > 200,
+          entry.count > MAX_WAVE_CREATURES,
       ) ||
       new Set(w.mix.map((entry) => entry.species)).size !== w.mix.length ||
       w.mix.reduce((sum, entry) => sum + entry.count, 0) !== w.count)

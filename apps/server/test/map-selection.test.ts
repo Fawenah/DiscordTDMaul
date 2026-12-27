@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client, type Room } from '@colyseus/sdk';
-import { PROTOCOL_VERSION, ROOM_TYPE, type MapCatalog, type Snapshot } from '@woodland/contracts';
+import {
+  PROTOCOL_VERSION,
+  SnapshotReceiver,
+  ROOM_TYPE,
+  type MapCatalog,
+  type Snapshot,
+  type StateMessage,
+} from '@woodland/contracts';
 import { LobbyModel } from '../src/model.ts';
 import { createGameServer } from '../src/server.ts';
 
@@ -64,8 +71,17 @@ test('map catalog and room creation accept only registered map IDs; joiners inhe
       room.reconnection.enabled = false;
       let state: Snapshot | undefined;
       room.onMessage('welcome', () => {});
-      room.onMessage<Snapshot>('snapshot', (value) => {
-        state = value;
+      const receiver = new SnapshotReceiver();
+      let resyncing = false;
+      room.onMessage<StateMessage>('state', (frame) => {
+        const next = receiver.receive(frame);
+        if (!next) {
+          if (!resyncing) room.send('sync');
+          resyncing = true;
+          return;
+        }
+        resyncing = false;
+        state = next;
       });
       room.send('sync');
       for (let tries = 0; tries < 100 && !state; tries++)

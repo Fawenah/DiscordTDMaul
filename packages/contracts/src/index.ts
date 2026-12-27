@@ -4,9 +4,19 @@ import type { EnemySpecies, WaveInfo } from './enemies.ts';
 export * from './enemies.ts';
 export * from './towers.ts';
 export * from './progression.ts';
-export const PROTOCOL_VERSION = 11;
+export * from './state-stream.ts';
+export const PROTOCOL_VERSION = 12;
 export const MAX_SEATS = 9;
 export const ROOM_TYPE = 'garden';
+export interface ServerHealth {
+  ok: boolean;
+  protocolVersion: number;
+  instanceId: string;
+}
+export interface RoomNotice {
+  reason: 'idle' | 'shutdown';
+  message: string;
+}
 export const TOWER_COST = 20;
 export const STARTING_GOLD = 80;
 export const DEFAULT_KILL_BOUNTY = 2;

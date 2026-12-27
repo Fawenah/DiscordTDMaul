@@ -34,7 +34,13 @@ import {
 } from '@woodland/contracts';
 import { canPlaceTower, starterMap, validateMap } from './index.ts';
 import { Navigation } from './navigation.ts';
-import { DEFAULT_WAVES, validateWaveMetadata, waveSchedule, waveInfo } from './waves.ts';
+import {
+  DEFAULT_WAVES,
+  MAX_WAVE_CREATURES,
+  validateWaveMetadata,
+  waveSchedule,
+  waveInfo,
+} from './waves.ts';
 export { DEFAULT_WAVES } from './waves.ts';
 
 export interface WaveDefinition {
@@ -165,7 +171,7 @@ export class GameSimulation {
       if (
         !Number.isInteger(w.count) ||
         w.count < 1 ||
-        w.count > 200 ||
+        w.count > MAX_WAVE_CREATURES ||
         !Number.isFinite(w.health) ||
         w.health <= 0 ||
         w.health > 100_000 ||

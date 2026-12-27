@@ -11,6 +11,8 @@ import {
   VARIANT_DEFINITIONS,
   SIMULATION_STEP,
   RARITY_DEFINITIONS,
+  SnapshotReceiver,
+  type StateMessage,
   type RewardChoice,
   type VariantId,
   type TowerType,
@@ -20,6 +22,8 @@ import {
   type Welcome,
   type MapCatalog,
   type MapSummary,
+  type RoomNotice,
+  type ServerHealth,
 } from '@woodland/contracts';
 import { Board } from './board.ts';
 import { buildStats } from './build-stats.ts';
@@ -27,6 +31,7 @@ import { cardTowerPreviews } from './reward-preview.ts';
 import { enemyStatusEffects } from './status-effects.ts';
 import { seatColor } from './seat-colors.ts';
 import { gameMarkup, initializeGameMenus, closeGameMenus } from './game-ui.ts';
+import { connectionFailure } from './connection-errors.ts';
 import './style.css';
 import './game.css';
 
@@ -55,7 +60,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
     </section>
     ${gameMarkup}
     <div id="status" class="status" role="status" aria-live="polite"></div>
-    <div id="recovery" class="toolbar" hidden><button id="retry">Retry connection</button><button id="fresh-join">Join as a new spectator</button></div>
+    <section id="recovery" aria-labelledby="recovery-heading" hidden><h2 id="recovery-heading">Back to camp</h2><p id="recovery-message" role="status" aria-live="polite"></p><div class="toolbar"><button id="retry">Retry connection</button><button id="fresh-join">Join as a new spectator</button><button id="new-camp">Choose a new camp</button><button id="refresh-game" hidden>Refresh game</button></div></section>
   </main>
   <footer>Small beginnings, winding paths.<span>Cooperative defense · v0.2</span></footer>
 </div>`;
@@ -77,6 +82,9 @@ let connected = false,
   attempt = 0,
   generation = 0;
 let retryTimer: ReturnType<typeof setTimeout> | undefined;
+let recoveryMessage = '';
+let recoveryKind: 'network' | 'credential' | 'camp-gone' | 'shutdown' | 'version' = 'network';
+const MAX_RECONNECT_ATTEMPTS = 30;
 let mode: 'build' | 'sell' | 'inspect' = 'build';
 let selectedTower: TowerType = 'watchtower';
 let inspectedCell: [number, number] | null = null;
@@ -217,6 +225,41 @@ function writeStorage(key: string, value: string | null) {
 }
 function tokenKey(id: string) {
   return `woodland:resume:${id}`;
+}
+function bootKey(id: string) {
+  return `woodland:server:${id}`;
+}
+async function serverBoot(): Promise<string | null> {
+  try {
+    const response = await fetch(`${import.meta.env.DEV ? '/multiplayer' : ''}/health`, {
+      signal: AbortSignal.timeout(2500),
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const health: Partial<ServerHealth> = await response.json();
+    return typeof health.instanceId === 'string' ? health.instanceId : null;
+  } catch {
+    return null;
+  }
+}
+function showRecovery(message: string, kind: typeof recoveryKind = 'network') {
+  recoveryMessage = message;
+  recoveryKind = kind;
+  closeGameMenus();
+  el('recovery-message').textContent = message;
+  el('recovery').hidden = connected || !message;
+  el('retry').hidden = !['network', 'shutdown'].includes(kind);
+  el('fresh-join').hidden = kind !== 'credential';
+  el('refresh-game').hidden = kind !== 'version';
+  el<HTMLButtonElement>('retry').disabled = connecting;
+}
+function campGone(message: string, kind: 'camp-gone' | 'shutdown' = 'camp-gone') {
+  stopped = true;
+  setStatus('');
+  clearTimeout(retryTimer);
+  writeStorage(tokenKey(roomInput.value), null);
+  writeStorage(bootKey(roomInput.value), null);
+  showRecovery(message, kind);
 }
 function setStatus(message: string, error = false) {
   clearTimeout(statusTimer);
@@ -805,7 +848,8 @@ function updateUI() {
   el('tower-description').textContent =
     `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} Button stats include your cards and evolution, before items or nearby auras.`;
   refreshInspection();
-  el('recovery').hidden = connected || connecting;
+  el('recovery').hidden = connected || !recoveryMessage;
+  el<HTMLButtonElement>('retry').disabled = connecting;
   if (!snapshot) return;
   el('welcome-screen').hidden = true;
   el('room-screen').hidden = false;
@@ -892,7 +936,9 @@ function updateUI() {
   const notice =
     snapshot.simulationError ??
     (!connected
-      ? 'Disconnected. Reconnect to continue controlling your seat.'
+      ? stopped && ['camp-gone', 'shutdown'].includes(recoveryKind)
+        ? 'This camp has ended. Choose a new camp to play again.'
+        : 'Disconnected. Reconnect to continue controlling your seat.'
       : snapshot.phase === 'victory'
         ? 'The village is safe. All waves defeated. The seated host can start a rematch.'
         : snapshot.phase === 'defeat'
@@ -1015,13 +1061,29 @@ async function connect(create = false, fresh = false, automatic = false) {
   connecting = true;
   clearTimeout(retryTimer);
   const current = ++generation;
-  connectionLabel(automatic ? 'Reconnecting…' : 'Connecting…');
-  el('recovery').hidden = true;
+  connectionLabel(
+    automatic ? `Reconnecting · ${attempt || 1}/${MAX_RECONNECT_ATTEMPTS}` : 'Connecting…',
+  );
+  if (automatic)
+    showRecovery(
+      `Reconnecting to camp · attempt ${attempt || 1} of ${MAX_RECONNECT_ATTEMPTS}. Your seat is reserved for 60 seconds after connection loss.`,
+    );
+  else el('recovery').hidden = true;
   el<HTMLButtonElement>('create-room').disabled = true;
   el<HTMLButtonElement>('join-room').disabled = true;
   setStatus(automatic ? 'Finding your way back to camp…' : 'Opening the camp…');
   let joined: Room | null = null;
   try {
+    const boot = await serverBoot();
+    if (current !== generation || stopped) return;
+    const previousBoot = create ? null : readStorage(bootKey(roomId));
+    if (boot && previousBoot && boot !== previousBoot) {
+      campGone(
+        'The server restarted. Camps are held in memory, so this run cannot be restored. Choose a new camp when the server is ready.',
+        'shutdown',
+      );
+      return;
+    }
     const options = {
       protocolVersion: PROTOCOL_VERSION,
       name,
@@ -1040,23 +1102,51 @@ async function connect(create = false, fresh = false, automatic = false) {
     attempt = 0;
     roomId = joined.roomId;
     roomInput.value = roomId;
+    if (boot) writeStorage(bootKey(roomId), boot);
+    recoveryMessage = '';
+    el('recovery').hidden = true;
     writeStorage('woodland:name', name);
     const url = new URL(location.href);
     url.searchParams.set('room', roomId);
     history.replaceState(null, '', url);
     const active = joined;
+    joined.onMessage<RoomNotice>('roomNotice', (notice) => {
+      if (room !== active) return;
+      // Stop before onLeave so an intentional expiry never starts a retry loop.
+      campGone(
+        notice.reason === 'idle'
+          ? 'This camp expired after having no connected players controlling a seat. Its run has ended. Choose a new camp to play again.'
+          : 'The server is restarting. Camps are held in memory, so this run has ended. Choose a new camp when the server is ready.',
+        notice.reason === 'idle' ? 'camp-gone' : 'shutdown',
+      );
+    });
     joined.onMessage<Welcome>('welcome', (value) => {
       if (room !== active) return;
       welcome = value;
       writeStorage(tokenKey(roomId), value.resumeToken);
       updateUI();
     });
-    joined.onMessage<Snapshot>('snapshot', (value) => {
+    const stateStream = new SnapshotReceiver();
+    let awaitingFullState = true;
+    joined.onMessage<StateMessage>('state', (message) => {
       if (room !== active) return;
-      if (value.protocolVersion !== PROTOCOL_VERSION) {
-        setStatus('Refresh to use the current game version.', true);
+      if (message.protocolVersion !== PROTOCOL_VERSION) {
+        stopped = true;
+        showRecovery('The game was updated. Refresh to load the current version.', 'version');
+        void active.leave();
         return;
       }
+      const value = stateStream.receive(message);
+      if (!value) {
+        // Never render a patch against an unknown base. One request is enough
+        // while ordered WebSocket delivery brings the replacement full state.
+        if (!awaitingFullState) {
+          awaitingFullState = true;
+          active.send('sync');
+        }
+        return;
+      }
+      awaitingFullState = false;
       snapshot = value;
       updateUI();
     });
@@ -1078,6 +1168,7 @@ async function connect(create = false, fresh = false, automatic = false) {
       connectionLabel(stopped ? 'Not connected' : 'Connection lost');
       updateUI();
       if (!stopped) scheduleReconnect();
+      else if (recoveryMessage) showRecovery(recoveryMessage, recoveryKind);
     });
     joined.send('sync');
     connectionLabel('Connected to camp');
@@ -1086,15 +1177,30 @@ async function connect(create = false, fresh = false, automatic = false) {
     if (current !== generation) return;
     connected = false;
     connectionLabel('Unable to connect');
-    setStatus(
-      error instanceof Error ? error.message : 'Unable to join. The room may have expired.',
-      true,
-    );
-    if (resumeToken && automatic) scheduleReconnect();
+    const failure = connectionFailure(error);
+    if (failure === 'camp-gone') {
+      campGone(
+        'This camp no longer exists. It may have expired or the server may have restarted. Choose a new camp to play again.',
+      );
+    } else if (failure === 'credential') {
+      stopped = true;
+      showRecovery(
+        'Your previous player could not be resumed. It may already be connected in another tab, or its reservation has expired. Join as a new spectator, then take an available seat.',
+        'credential',
+      );
+    } else if (failure === 'version') {
+      stopped = true;
+      showRecovery('The game was updated. Refresh to load the current version.', 'version');
+    } else {
+      showRecovery(
+        'Cannot reach the camp. Check your connection, then retry. Existing seats are reserved for 60 seconds after connection loss.',
+      );
+      if (automatic) scheduleReconnect();
+    }
   } finally {
     if (current === generation) {
       connecting = false;
-      el<HTMLButtonElement>('create-room').disabled = false;
+      el<HTMLButtonElement>('create-room').disabled = !availableMaps.length;
       el<HTMLButtonElement>('join-room').disabled = false;
       updateUI();
     }
@@ -1102,15 +1208,19 @@ async function connect(create = false, fresh = false, automatic = false) {
 }
 
 function scheduleReconnect() {
-  if (stopped || attempt >= 30) {
-    setStatus(
-      'Could not reconnect. Retry, or join as a new spectator if your reservation expired.',
-      true,
+  if (stopped) return;
+  if (attempt >= MAX_RECONNECT_ATTEMPTS) {
+    stopped = true;
+    showRecovery(
+      'Automatic reconnect stopped after 30 attempts. Retry when your connection returns. If your seat reservation expired, join as a new spectator.',
     );
-    el('recovery').hidden = false;
+    el('fresh-join').hidden = false;
     return;
   }
   attempt++;
+  showRecovery(
+    `Connection lost. Reconnect attempt ${attempt} of ${MAX_RECONNECT_ATTEMPTS} starts shortly. Your seat is reserved for 60 seconds after connection loss.`,
+  );
   clearTimeout(retryTimer);
   retryTimer = setTimeout(() => {
     void connect(false, false, true);
@@ -1219,7 +1329,8 @@ el('fresh-join').addEventListener('click', () => {
   attempt = 0;
   void connect(false, true);
 });
-el('leave-room').addEventListener('click', async () => {
+el('refresh-game').addEventListener('click', () => location.reload());
+async function returnToWelcome() {
   stopped = true;
   generation++;
   clearTimeout(retryTimer);
@@ -1230,7 +1341,10 @@ el('leave-room').addEventListener('click', async () => {
   connecting = false;
   el<HTMLButtonElement>('create-room').disabled = false;
   el<HTMLButtonElement>('join-room').disabled = false;
-  if (snapshot) writeStorage(tokenKey(snapshot.roomId), null);
+  const previousRoom = snapshot?.roomId ?? roomInput.value;
+  writeStorage(tokenKey(previousRoom), null);
+  writeStorage(bootKey(previousRoom), null);
+  roomInput.value = '';
   snapshot = null;
   welcome = null;
   closeGameMenus();
@@ -1239,6 +1353,8 @@ el('leave-room').addEventListener('click', async () => {
   inspectionPinned = false;
   dismissedRewardKey = '';
   renderKey = '';
+  selectedItem = null;
+  recoveryMessage = '';
   el('room-screen').hidden = true;
   el('welcome-screen').hidden = false;
   connectionLabel('Not connected');
@@ -1246,6 +1362,14 @@ el('leave-room').addEventListener('click', async () => {
   history.replaceState(null, '', location.pathname);
   setStatus('You left the camp. Its defenses remain for the next player.');
   if (active) await active.leave();
+  await loadMaps();
+  el('create-room').focus();
+}
+el('leave-room').addEventListener('click', () => void returnToWelcome());
+el('new-camp').addEventListener('click', () => {
+  void returnToWelcome().then(() =>
+    setStatus('Choose a map and create a camp, or join a new invitation.'),
+  );
 });
 if (roomFromURL && readStorage(tokenKey(roomFromURL)) && nameInput.value)
   void connect(false, false, true);

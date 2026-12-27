@@ -3,6 +3,8 @@ import { buildStats } from './build-stats.ts';
 import { enemyStatusEffects, type EnemyStatus } from './status-effects.ts';
 import { makeStatusIconMaterial } from './status-icons.ts';
 import { EnemyModels } from './enemy-visuals.ts';
+import { batchTerrain } from './terrain-batches.ts';
+import { EnemyBatches } from './enemy-batches.ts';
 import { seatColor } from './seat-colors.ts';
 import {
   TOWER_DEFINITIONS,
@@ -15,6 +17,8 @@ import {
 
 type Sample = { time: number; x: number; y: number };
 interface EnemyVisual {
+  species: Enemy['species'];
+  boss: boolean;
   group: THREE.Group;
   bar: { group: THREE.Group; fill: THREE.Mesh };
   slowRing: THREE.Mesh;
@@ -57,8 +61,11 @@ export class Board {
     opacity: 0.9,
   });
   private enemyModels = new EnemyModels();
+  private enemyBatchGroup = new THREE.Group();
+  private enemyBatches = new EnemyBatches(this.enemyBatchGroup, this.enemyModels);
   private shots: { line: THREE.Line; until: number }[] = [];
   private animation = 0;
+  private renderRequested = true;
   private disposed = false;
   private seenEvent = 0;
   private matchKey = '';
@@ -101,6 +108,13 @@ export class Board {
   private selectedTower: TowerType = 'watchtower';
   private mapKey = '';
   private towerKey = '';
+  private diagnosticFrames: number[] = [];
+  private diagnosticRenders: number[] = [];
+  private diagnosticUpdates: number[] = [];
+  private diagnosticFrameCount = 0;
+  private diagnosticRenderCount = 0;
+  private diagnosticUpdateCount = 0;
+  private diagnosticPreviousFrame: number | null = null;
   private zoom = 1;
   private hovered: [number, number] | null = null;
 
@@ -108,6 +122,7 @@ export class Board {
     private container: HTMLElement,
     private onCell: (x: number, y: number) => void,
     private onInspect: (x: number, y: number) => void = () => {},
+    private options: { collectDiagnostics?: boolean } = {},
   ) {
     this.scene.background = new THREE.Color(0xece7d7);
     this.scene.add(new THREE.HemisphereLight(0xfff8df, 0x84917d, 2.4));
@@ -118,6 +133,7 @@ export class Board {
       this.terrain,
       this.towers,
       this.creatures,
+      this.enemyBatchGroup,
       this.hover,
       this.rangeRing,
       this.auraRange,
@@ -186,6 +202,7 @@ export class Board {
     selectedTower: TowerType = 'watchtower',
     selectedItem?: ItemId,
   ) {
+    const updateStarted = this.options.collectDiagnostics ? performance.now() : 0;
     this.snapshot = snapshot;
     this.seatId = seatId;
     this.mode = mode;
@@ -425,6 +442,9 @@ export class Board {
     this.lastTick = snapshot.tick;
     this.refreshHover();
     this.render();
+    if (this.options.collectDiagnostics)
+      this.diagnosticUpdates[this.diagnosticUpdateCount++ % 1024] =
+        performance.now() - updateStarted;
   }
 
   resetView() {
@@ -448,6 +468,7 @@ export class Board {
     this.hover.material.dispose();
     for (const visual of this.enemyVisuals.values()) this.removeEnemy(visual);
     this.enemyVisuals.clear();
+    this.enemyBatches.dispose();
     this.enemyModels.dispose();
     for (const material of Object.values(this.statusMaterials)) {
       material.map?.dispose();
@@ -496,7 +517,6 @@ export class Board {
   }
   private makeEnemy(enemy: Enemy, time: number, tick: number): EnemyVisual {
     const group = new THREE.Group();
-    group.add(this.enemyModels.make(enemy.species));
     const slowRing = new THREE.Mesh(
       new THREE.TorusGeometry(0.31, 0.035, 4, 20),
       new THREE.MeshBasicMaterial({ color: 0x69c1d9 }),
@@ -541,6 +561,8 @@ export class Board {
         enemy.y - this.snapshot.map.height / 2 + 0.5,
       );
     return {
+      species: enemy.species,
+      boss: enemy.kind === 'boss',
       group,
       bar,
       slowRing,
@@ -560,6 +582,12 @@ export class Board {
   private animate = (now: number) => {
     if (this.disposed) return;
     if (this.snapshot && this.container.offsetParent !== null) {
+      if (this.options.collectDiagnostics) {
+        if (this.diagnosticPreviousFrame !== null)
+          this.diagnosticFrames[this.diagnosticFrameCount++ % 1024] =
+            now - this.diagnosticPreviousFrame;
+        this.diagnosticPreviousFrame = now;
+      }
       for (const visual of this.enemyVisuals.values()) {
         const samples = visual.samples,
           time = now - 100;
@@ -585,8 +613,13 @@ export class Board {
         splash.ring.visible = splash.until > now && !this.reducedMotion.matches;
       for (const shot of this.shots)
         shot.line.visible = shot.until > now && !this.reducedMotion.matches;
-      if (this.enemyVisuals.size || hadEffects || this.shots.some((shot) => shot.line.visible))
-        this.render();
+      if (
+        this.renderRequested ||
+        this.enemyVisuals.size ||
+        hadEffects ||
+        this.shots.some((shot) => shot.line.visible)
+      )
+        this.draw();
     }
     this.animation = requestAnimationFrame(this.animate);
   };
@@ -692,6 +725,7 @@ export class Board {
       roof.position.set(x, 0.95, z);
       this.terrain.add(roof);
     }
+    batchTerrain(this.terrain);
   }
 
   private resize() {
@@ -859,6 +893,52 @@ export class Board {
     this.resize();
   };
   private render() {
+    // Snapshot input, pointer events and resize only request work. The animation
+    // callback submits at most one frame, avoiding redundant queued GPU renders.
+    this.renderRequested = true;
+  }
+
+  private draw() {
+    this.renderRequested = false;
+    const started = this.options.collectDiagnostics ? performance.now() : 0;
+    this.enemyBatches.begin();
+    for (const visual of this.enemyVisuals.values())
+      this.enemyBatches.add(visual.species, visual.group.position, visual.boss);
+    this.enemyBatches.end();
     this.renderer?.render(this.scene, this.camera);
+    if (this.options.collectDiagnostics && this.renderer)
+      this.diagnosticRenders[this.diagnosticRenderCount++ % 1024] = performance.now() - started;
+  }
+
+  resetDiagnostics() {
+    this.diagnosticFrames = [];
+    this.diagnosticRenders = [];
+    this.diagnosticUpdates = [];
+    this.diagnosticFrameCount = 0;
+    this.diagnosticRenderCount = 0;
+    this.diagnosticUpdateCount = 0;
+    this.diagnosticPreviousFrame = null;
+  }
+
+  getDiagnostics() {
+    const summary = (values: number[]) => {
+      const sorted = values.toSorted((a, b) => a - b);
+      const percentile = (fraction: number) =>
+        sorted[Math.max(0, Math.ceil(sorted.length * fraction) - 1)] ?? 0;
+      return { p50: percentile(0.5), p95: percentile(0.95), max: sorted.at(-1) ?? 0 };
+    };
+    return {
+      available: !!this.renderer,
+      sampleCount: this.diagnosticFrameCount,
+      frameIntervalMs: summary(this.diagnosticFrames),
+      // CPU submission time, not asynchronous GPU execution time.
+      renderCpuMs: summary(this.diagnosticRenders),
+      updateCpuMs: summary(this.diagnosticUpdates),
+      drawCalls: this.renderer?.info.render.calls ?? 0,
+      triangles: this.renderer?.info.render.triangles ?? 0,
+      geometries: this.renderer?.info.memory.geometries ?? 0,
+      textures: this.renderer?.info.memory.textures ?? 0,
+      enemies: this.enemyVisuals.size,
+    };
   }
 }

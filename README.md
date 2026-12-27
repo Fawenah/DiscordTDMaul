@@ -76,13 +76,15 @@ Open **Evolutions** to see each tower's two branches, prerequisites, availabilit
 
 Ordinary cards have common, uncommon, rare and epic tiers. Generic options include range, shared lives, immediate gold and wave income. Repeatable kill-income cards are removed: only one very rare legendary card grants **+1% of base kill bounty**. Fractional bonuses accumulate until they earn a whole coin. The Bounty banner item adds income only to kills credited to its equipped tower. Universal items give range or wave income. Full ability and income rules are in the [feature specification](project-planning/run-progression.md).
 
-No reward improves tower health or repairs towers: complete blockades are severely punished. Movement varies by species; the opening Leaflings move 4.5 cells/second. A blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 11; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
+No reward improves tower health or repairs towers: complete blockades are severely punished. Movement varies by species; the opening Leaflings move 4.5 cells/second. A blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 12; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
 
 ## Create test map assets
 
 Export spreadsheet tile rows into `maps/rawMaps/*.txt`, then run `npm run maps:convert` to generate validated JSON in `maps/`. See the [tile format and converter instructions](maps/rawMaps/README.md). Fork in the Road is registered for play with six build zones, six spawns and one goal. Further converted maps need an explicit catalog entry before appearing in selection. A visual map editor is still planned.
 
 ## Build and checks
+
+Deployment preparation is documented in [deploy/README.md](deploy/README.md), with Docker/Podman-compatible packaging, validated production configuration, HTTPS/WSS proxy guidance, a [hosting proposal](deploy/hosting-options.md) and a repeatable `npm run load:six` loopback probe. Nothing is published. Native build/server/recovery checks pass; container execution still needs an installed engine. Camps live in memory and end on restart; recovery now explains expired camps and restarts, while temporary network loss retains bounded reconnect attempts.
 
 ```powershell
 npm run build
@@ -98,10 +100,15 @@ npm run format:check
 
 Tests cover map validation, permissions, seat races, reservation expiry, reconnect/takeover, command replay protection, real WebSocket gameplay, leaks/rewards, breach attacks, moving-cell protection, pause/resume, rematch, and complete solo/two-seat matches.
 
+Protocol 12 sends full state on join/recovery and sequenced changes during play. The renderer still receives complete reconstructed snapshots. The same six-client dense checkpoint measured 84.8% less outbound traffic; see the [before/after reports](deploy/README.md). `npm run test:network` focuses on stream reconstruction, missing-base recovery, live reconnect/progression, seat races and six-seat permissions.
+
+Browser density checks are available with `npm run stress:browser`: the actual board runs at 120, 300 and 600 simultaneous creatures, with a map-only reference, and writes frame timing, draw calls, simulation and payload measurements. `npm run test:render` covers the focused geometry/lifecycle/fixture checks. Static terrain and repeated creature parts are now batched, with one render per animation frame. The 600-creature software-rendered checkpoint reduced draw calls from 6328 to 362 and p95 frame interval from 270 to 133.5 ms. See [the performance guide and reports](project-planning/performance.md) for reproduction and limits; these are not physical-GPU capacity promises. Ordinary wave populations are unchanged.
+
 For routine iteration, use **targeted checks** instead of rerunning every test or full real-time match:
 
 ```powershell
 npm run test:quick
+npm run test:network
 $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm run test:ui
 npm run test:paths
@@ -126,6 +133,8 @@ Browser checks use Playwright. With Chrome already installed, PowerShell can run
 $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm run test:browser
 ```
+
+The Fork map's optional diagnostic screenshot requires `$env:CAPTURE_GAME_SCREENSHOTS = '1'`. Its gameplay assertions always run; software-rendered WebGL screenshot capture can stall independently of them.
 
 Alternatively install Playwright's browser once with `npx playwright install chromium`, then omit the channel variable. To check the built application, run `npm run build`, set `$env:TEST_BASE_URL = 'http://localhost:2567'`, and run the same browser checks. Full browser matches run in real time, so allow a few minutes. Test output/screenshots go to ignored `test-results/`.
 

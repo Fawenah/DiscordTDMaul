@@ -1,5 +1,7 @@
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import express from 'express';
 import {
   Server,
@@ -10,8 +12,17 @@ import {
   CloseCode,
 } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
-import { MAX_SEATS, PROTOCOL_VERSION, ROOM_TYPE, type Welcome } from '@woodland/contracts';
+import {
+  MAX_SEATS,
+  PROTOCOL_VERSION,
+  ROOM_TYPE,
+  SnapshotPublisher,
+  type Welcome,
+  type Snapshot,
+} from '@woodland/contracts';
 import { LobbyModel } from './model.ts';
+import { validatePublicOrigin } from './config.ts';
+import { createDiagnostics } from './diagnostics.ts';
 import {
   DEFAULT_MAP_ID,
   getMap,
@@ -23,14 +34,24 @@ export interface ServerConfig {
   reservationMs?: number;
   roomIdleMs?: number;
   simulation?: SimulationOptions;
+  publicOrigin?: string;
+  collectDiagnostics?: boolean;
 }
 
 export function createGameServer(config: ServerConfig = {}) {
   const liveRooms = new Set<string>();
+  const rooms = new Set<Room>();
+  const instanceId = randomUUID();
+  const publicOrigin =
+    config.publicOrigin === undefined ? undefined : validatePublicOrigin(config.publicOrigin);
+  const diagnostics = createDiagnostics(config.collectDiagnostics ?? false);
+  let stopping = false;
   function allowedOrigin(origin: string | null | undefined, host: string | null | undefined) {
     if (!origin) return true;
     try {
-      return new URL(origin).host === host;
+      const url = new URL(origin);
+      if (!['http:', 'https:'].includes(url.protocol) || url.origin !== origin) return false;
+      return publicOrigin ? url.origin === publicOrigin : url.host === host;
     } catch {
       return false;
     }
@@ -41,9 +62,12 @@ export function createGameServer(config: ServerConfig = {}) {
     private model!: LobbyModel;
     private identities = new Map<string, Welcome>();
     private rates = new Map<string, { at: number; count: number }>();
+    private stateStream = new SnapshotPublisher();
+    private synced = new Set<string>();
     private idleSince = Date.now();
 
     onCreate(options: Record<string, unknown>) {
+      if (stopping) throw new ServerError(503, 'Server is restarting. Try again shortly.');
       if (options.protocolVersion !== PROTOCOL_VERSION)
         throw new ServerError(400, 'Please refresh: incompatible client version.');
       if (
@@ -69,13 +93,22 @@ export function createGameServer(config: ServerConfig = {}) {
         simulation: config.simulation,
       });
       liveRooms.add(this.roomId);
+      rooms.add(this);
+      diagnostics.roomCreated();
       this.setPrivate(true);
       this.onMessage('sync', (client) => {
         if (!this.permit(client)) return;
         const welcome = this.identities.get(client.sessionId);
         if (welcome) {
           client.send('welcome', welcome);
-          client.send('snapshot', this.model.snapshot());
+          // Update existing observers first; this socket starts from a complete
+          // baseline only after its handlers are installed and it requests sync.
+          this.synced.delete(client.sessionId);
+          this.publish();
+          const full = this.stateStream.full();
+          diagnostics.snapshot(full, 1);
+          client.send('state', full);
+          this.synced.add(client.sessionId);
         }
       });
       this.onMessage('command', (client, value: unknown) => {
@@ -87,24 +120,41 @@ export function createGameServer(config: ServerConfig = {}) {
         this.publish();
       });
       let step = 0;
-      this.clock.setInterval(() => {
+      // Accumulate wall time into fixed 50 ms steps: native timers can fire late
+      // (notably on Windows). Colyseus caps catch-up at five steps per callback.
+      // Paused model steps do nothing, so paused time is consumed, never replayed.
+      this.setFixedTimestep(() => {
+        const start = config.collectDiagnostics ? performance.now() : 0;
         this.model.step();
+        if (config.collectDiagnostics) diagnostics.step(performance.now() - start);
         if (
           ++step % 2 === 0 &&
           (this.model.phase === 'wave' || this.model.phase === 'betweenWaves')
         )
           this.publish();
-      }, 50);
+      }, 20);
       this.clock.setInterval(() => {
         this.model.sweep();
         const snapshot = this.model.snapshot();
         if (!snapshot.paused) this.idleSince = Date.now();
         if (Date.now() - this.idleSince > (config.roomIdleMs ?? 600_000)) {
+          this.broadcast('roomNotice', {
+            reason: 'idle',
+            message:
+              'This camp closed after a period without a connected player. Create a new camp to play again.',
+          });
           void this.disconnect();
           return;
         }
-        // Also publishes terminal transitions and idle reservation countdowns.
-        if (this.clients.length) this.broadcast('snapshot', snapshot);
+        // Combat/intermission already publish at 10 Hz. This slower path covers
+        // terminal transitions and lobby reservation countdowns without duplicates.
+        if (
+          this.clients.length &&
+          this.model.phase !== 'wave' &&
+          this.model.phase !== 'betweenWaves'
+        ) {
+          this.publish(snapshot);
+        }
       }, 500);
     }
 
@@ -116,6 +166,7 @@ export function createGameServer(config: ServerConfig = {}) {
 
     onDispose() {
       liveRooms.delete(this.roomId);
+      rooms.delete(this);
     }
 
     onJoin(client: Client, options: Record<string, unknown>) {
@@ -147,6 +198,7 @@ export function createGameServer(config: ServerConfig = {}) {
       if (identity) this.model.disconnect(identity.participantId);
       this.identities.delete(client.sessionId);
       this.rates.delete(client.sessionId);
+      this.synced.delete(client.sessionId);
       this.publish();
     }
 
@@ -157,6 +209,7 @@ export function createGameServer(config: ServerConfig = {}) {
       else this.model.disconnect(identity.participantId);
       this.identities.delete(client.sessionId);
       this.rates.delete(client.sessionId);
+      this.synced.delete(client.sessionId);
       this.publish();
     }
 
@@ -177,8 +230,15 @@ export function createGameServer(config: ServerConfig = {}) {
       return false;
     }
 
-    private publish() {
-      if (this.model) this.broadcast('snapshot', this.model.snapshot());
+    private publish(snapshot?: Snapshot) {
+      if (this.model) {
+        // Encode once per room, sharing one baseline across all ready sockets.
+        // A newly joined or reconnected socket always receives a full baseline.
+        const message = this.stateStream.publish(snapshot ?? this.model.snapshot());
+        const recipients = this.clients.filter((client) => this.synced.has(client.sessionId));
+        diagnostics.snapshot(message, recipients.length);
+        for (const client of recipients) client.send('state', message);
+      }
     }
   }
 
@@ -187,6 +247,7 @@ export function createGameServer(config: ServerConfig = {}) {
     server: httpServer,
     maxPayload: 16_384,
     beforeUpgrade: (context) => {
+      if (stopping) return new Response('Server is restarting', { status: 503 });
       const origin = context.headers.get('origin');
       const host = context.headers.get('host');
       if (!allowedOrigin(origin, host)) return new Response('Origin not allowed', { status: 403 });
@@ -204,9 +265,18 @@ export function createGameServer(config: ServerConfig = {}) {
           res.status(403).json({ error: 'Origin not allowed' });
           return;
         }
+        if (stopping && req.path !== '/health') {
+          res.status(503).json({ error: 'Server is restarting. Try again shortly.' });
+          return;
+        }
         next();
       });
-      app.get('/health', (_req, res) => res.json({ ok: true, protocolVersion: PROTOCOL_VERSION }));
+      app.get('/health', (_req, res) =>
+        res
+          .set('Cache-Control', 'no-store')
+          .status(stopping ? 503 : 200)
+          .json({ ok: !stopping, protocolVersion: PROTOCOL_VERSION, instanceId }),
+      );
       app.get('/maps', (_req, res) =>
         res.json({
           protocolVersion: PROTOCOL_VERSION,
@@ -214,9 +284,41 @@ export function createGameServer(config: ServerConfig = {}) {
           maps: getMapSummaries(),
         }),
       );
-      app.use(express.static(fileURLToPath(new URL('../../../dist/client', import.meta.url))));
+      app.use(
+        express.static(fileURLToPath(new URL('../../../dist/client', import.meta.url)), {
+          setHeaders: (res, path) => {
+            const hashedAsset =
+              /[/\\]assets[/\\]/.test(path) && /-[\w-]{8,}\.[\w.]+$/.test(basename(path));
+            res.setHeader(
+              'Cache-Control',
+              hashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+            );
+          },
+        }),
+      );
     },
   });
   server.define(ROOM_TYPE, GardenRoom);
-  return { server, httpServer };
+  let shutdownPromise: Promise<void> | undefined;
+  function shutdown() {
+    return (shutdownPromise ??= (async () => {
+      stopping = true;
+      for (const room of rooms)
+        room.broadcast('roomNotice', {
+          reason: 'shutdown',
+          message:
+            'The server is restarting. This camp will not survive the restart; create a new camp once it is available.',
+        });
+      // Give WebSocket clients one turn to receive the reason before teardown.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      await server.gracefullyShutdown(false);
+    })());
+  }
+  return {
+    server,
+    httpServer,
+    instanceId,
+    shutdown,
+    getDiagnostics: () => diagnostics.read(liveRooms.size),
+  };
 }

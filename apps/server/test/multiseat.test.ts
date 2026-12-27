@@ -3,6 +3,8 @@ import test from 'node:test';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   PROTOCOL_VERSION,
+  SnapshotReceiver,
+  type StateMessage,
   ROOM_TYPE,
   type Action,
   type CommandResult,
@@ -134,8 +136,17 @@ test(
       let snapshot: Snapshot | undefined;
       let identity: Welcome | undefined;
       const results = new Map<string, CommandResult>();
-      room.onMessage<Snapshot>('snapshot', (value) => {
-        snapshot = value;
+      const receiver = new SnapshotReceiver();
+      let resyncing = false;
+      room.onMessage<StateMessage>('state', (frame) => {
+        const next = receiver.receive(frame);
+        if (!next) {
+          if (!resyncing) room.send('sync');
+          resyncing = true;
+          return;
+        }
+        resyncing = false;
+        snapshot = next;
       });
       room.onMessage<Welcome>('welcome', (value) => {
         identity = value;

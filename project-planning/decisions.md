@@ -25,6 +25,10 @@ Colyseus was in the old attempt. Selecting it again means a fresh implementation
 
 ## Questions for early tests
 
+2026-12-27 rendering decision: first density optimization targets measured rendering overhead. Merge opaque, static terrain by equivalent material; instance original creature model parts with shared geometry/material buckets; keep health/status overlays and interpolation; coalesce snapshot/resize/pointer rendering into at most one draw per animation callback. Do not equate fewer draw calls with better frame rate: the retained batching-only trial regressed until duplicate render submissions were removed. Stress fixtures use the real simulation and a server-owned configured-wave ceiling of 600 ordinary creatures plus an optional boss, without changing shipped wave populations or accepting client wave definitions. Local software/native reports are checkpoints, not supported-device capacity claims.
+
+2026-12-27 transport decision: protocol 12 uses room-message full states on explicit sync and sequenced field deltas thereafter. The server encodes one shared update per room; sockets receive changes only after synchronization. Enemies, towers and ground effects use ID-based add/change/remove deltas with ordering preserved; other snapshot fields replace only when changed. Immutable map and bundled catalogue data are not repeatedly sent during combat. Client reconstruction keeps the renderer and authoritative simulation separate. A missing base causes a bounded full-sync request rather than applying a partial unknown state. Reconnect and mid-wave joins always receive a complete baseline; this is transport optimization, not durable persistence or changed gameplay.
+
 These do not block milestone 1; defaults may change with evidence.
 
 - Do serial zones feel cooperative, or should later maps branch into a shared final zone?

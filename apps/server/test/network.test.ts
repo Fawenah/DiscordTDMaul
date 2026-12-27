@@ -3,6 +3,8 @@ import test from 'node:test';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   PROTOCOL_VERSION,
+  SnapshotReceiver,
+  type StateMessage,
   type Snapshot,
   type Welcome,
   type CommandResult,
@@ -15,8 +17,17 @@ async function attach(room: Room) {
   room.reconnection.enabled = false;
   let state: Snapshot | undefined, welcome: Welcome | undefined;
   const results = new Map<string, CommandResult>();
-  room.onMessage<Snapshot>('snapshot', (s) => {
-    state = s;
+  const receiver = new SnapshotReceiver();
+  let resyncing = false;
+  room.onMessage<StateMessage>('state', (frame) => {
+    const next = receiver.receive(frame);
+    if (!next) {
+      if (!resyncing) room.send('sync');
+      resyncing = true;
+      return;
+    }
+    resyncing = false;
+    state = next;
   });
   room.onMessage<Welcome>('welcome', (s) => {
     welcome = s;
