@@ -62,8 +62,11 @@ test('solo starts downstream and invalid placement leaves funds unchanged', asyn
   await page.getByRole('button', { name: 'Create a camp' }).click();
   await expect(page.locator('#your-role')).toContainText('Village glade');
   await expect(page.locator('.seat')).toHaveCount(1);
+  await expect(page.locator('#legend-high-meadow')).toContainText('Inactive (no building)');
   await page.locator('#cell-x').fill('2');
   await page.locator('#cell-y').fill('3');
+  await page.locator('#inspect-cell').click();
+  await expect(page.locator('#tower-inspection')).toContainText('Inactive zone');
   await page.getByRole('button', { name: 'Place at cell' }).click();
   await expect(page.locator('#status')).toContainText('zone');
   await expect(page.locator('[data-seat="0"] .stats')).toHaveText('80 gold · 0 towers');
@@ -85,4 +88,57 @@ test('a pointer click on the downstream glade places a visible tower', async ({ 
   await board.click({ position: { x: bounds!.width * 0.34, y: bounds!.height * 0.47 } });
   await expect(page.locator('[data-seat="0"] .stats')).toHaveText('60 gold · 1 towers');
   await page.screenshot({ path: 'test-results/isometric-building.png', fullPage: true });
+});
+
+test('High meadow ends before the shared path and only its owner can build there', async ({
+  browser,
+}) => {
+  const ownerContext = await browser.newContext();
+  const friendContext = await browser.newContext();
+  const owner = await ownerContext.newPage();
+  const friend = await friendContext.newPage();
+  const errors: string[] = [];
+  for (const page of [owner, friend]) page.on('pageerror', (e) => errors.push(e.message));
+  try {
+    await owner.goto('/');
+    await owner.getByLabel('Your name').fill('Village keeper');
+    await owner.getByRole('button', { name: 'Create a camp' }).click();
+    await expect(owner.locator('#your-role')).toContainText('Village glade');
+    await expect(owner.getByLabel('Map build zones')).toContainText('Striped grey');
+    await owner.locator('#cell-x').fill('2');
+    await owner.locator('#cell-y').fill('7');
+    await owner.locator('#inspect-cell').click();
+    await expect(owner.locator('#tower-inspection')).toContainText(
+      'Player 2 · High meadow build zone',
+    );
+    await expect(owner.locator('#tower-inspection')).toContainText('Only this seat may build');
+    await friend.goto(await owner.locator('#invite-link').inputValue());
+    await friend.getByLabel('Your name').fill('Meadow keeper');
+    await friend.getByRole('button', { name: 'Join camp', exact: true }).click();
+    await friend.getByRole('button', { name: 'Take High meadow' }).click();
+    await friend.locator('#cell-x').fill('2');
+    await friend.locator('#cell-y').fill('8');
+    await friend.locator('#inspect-cell').click();
+    await expect(friend.locator('#tower-inspection')).toContainText(
+      'Shared path · No building for any player',
+    );
+    await friend.locator('#cell-action').click();
+    await expect(friend.locator('#status')).toContainText('zone');
+    await expect(friend.locator('[data-seat="1"] .stats')).toContainText('80 gold');
+    await friend.locator('#cell-y').fill('7');
+    await friend.locator('#inspect-cell').click();
+    await expect(friend.locator('#tower-inspection')).toContainText(
+      'High meadow build zone · Your zone',
+    );
+    await friend.locator('#cell-action').click();
+    await expect(friend.locator('[data-seat="1"] .stats')).toContainText('60 gold');
+    await friend.locator('#cell-x').fill('0');
+    await friend.locator('#inspect-cell').click();
+    await expect(friend.locator('#tower-inspection')).toContainText('Permanent wall · No building');
+    await friend.screenshot({ path: 'test-results/build-zone-boundaries.png', fullPage: true });
+    expect(errors).toEqual([]);
+  } finally {
+    await ownerContext.close();
+    await friendContext.close();
+  }
 });

@@ -16,7 +16,13 @@
     "build": "npm run typecheck && vite build --config apps/client/vite.config.ts",
     "start": "tsx apps/server/src/index.ts",
     "test": "tsx --test packages/simulation/test/*.test.ts apps/server/test/*.test.ts",
+    "test:quick": "tsx --test packages/simulation/test/abilities.test.ts packages/simulation/test/rarity.test.ts apps/server/test/progression.test.ts",
     "test:browser": "playwright test",
+    "test:ui": "npm run build && playwright test tests/browser/iteration.spec.ts",
+    "test:paths": "npm run build && playwright test tests/browser/evolution.spec.ts",
+    "test:walls": "tsx --test packages/simulation/test/wall.test.ts apps/server/test/wall.test.ts tests/unit/status-effects.test.ts",
+    "scenario": "tsx scripts/scenario.ts",
+    "maps:convert": "tsx scripts/convert-maps.ts",
     "format:check": "prettier --check apps packages maps scripts tests tsconfig.json playwright.config.ts package.json"
   },
   "dependencies": {

@@ -1,8 +1,18 @@
-export const PROTOCOL_VERSION = 1;
+import type { TowerType, TowerStats } from './towers.ts';
+import type { ItemId, VariantId, SeatProgression } from './progression.ts';
+export * from './towers.ts';
+export * from './progression.ts';
+export const PROTOCOL_VERSION = 9;
 export const ROOM_TYPE = 'garden';
 export const TOWER_COST = 20;
 export const STARTING_GOLD = 80;
+export const DEFAULT_KILL_BOUNTY = 2;
 export const RESERVATION_MS = 60_000;
+export const TOWER_HEALTH = 100;
+export const TOWER_RANGE = 3.2;
+export const STARTING_LIVES = 12;
+export const SIMULATION_STEP = 0.05;
+export type MatchPhase = 'lobby' | 'betweenWaves' | 'wave' | 'victory' | 'defeat';
 
 export type Tile = [number, number];
 export interface GameMap {
@@ -17,12 +27,88 @@ export interface GameMap {
   spawns: { id: string; tile: Tile; goalId: string }[];
   goals: { id: string; tile: Tile }[];
 }
+export interface MapSummary {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  supportedPlayerCounts: number[];
+}
+export interface MapCatalog {
+  protocolVersion: number;
+  defaultMapId: string;
+  maps: MapSummary[];
+}
 export interface Tower {
   id: string;
   seatId: number;
+  type: TowerType;
   x: number;
   y: number;
   health: number;
+  stats: TowerStats;
+  item: ItemId | null;
+  itemInstanceId: string | null;
+  variant: VariantId | null;
+}
+export interface Enemy {
+  kind: 'walker' | 'boss';
+  burnTicks: number;
+  freezeTicks: number;
+  chillTicks: number;
+  id: string;
+  x: number;
+  y: number;
+  fromX: number;
+  fromY: number;
+  toX: number | null;
+  toY: number | null;
+  health: number;
+  maxHealth: number;
+  state: 'walking' | 'attacking';
+  targetTowerId: string | null;
+  speedMultiplier: number;
+  slowSourceId: string | null;
+}
+export interface CombatEvent {
+  radius?: number;
+  id: number;
+  tick: number;
+  kind: 'shot' | 'splash' | 'breach' | 'kill' | 'leak' | 'destroy';
+  x: number;
+  y: number;
+  toX: number;
+  toY: number;
+}
+export interface GroundEffect {
+  id: string;
+  kind: 'fire';
+  seatId: number;
+  x: number;
+  y: number;
+  radius: number;
+  remainingTicks: number;
+}
+export interface GameplayState {
+  groundEffects: GroundEffect[];
+  matchId: number;
+  tick: number;
+  phase: MatchPhase;
+  towers: Tower[];
+  enemies: Enemy[];
+  gold: number[];
+  lives: number;
+  maxLives: number;
+  wave: number;
+  totalWaves: number;
+  remainingToSpawn: number;
+  kills: number;
+  leaks: number;
+  combatEvents: CombatEvent[];
+  simulationError: string | null;
+  progression: SeatProgression[];
+  intermissionTicks: number;
+  runSeed: number;
 }
 export interface Seat {
   id: number;
@@ -38,18 +124,16 @@ export interface Participant {
   name: string;
   connected: boolean;
 }
-export interface Snapshot {
-  protocolVersion: 1;
+export interface Snapshot extends Omit<GameplayState, 'gold'> {
+  protocolVersion: typeof PROTOCOL_VERSION;
   revision: number;
   roomId: string;
   map: GameMap;
   seats: Seat[];
   participants: Participant[];
-  towers: Tower[];
   activeSeatCount: 1 | 2;
   hostId: string | null;
   paused: boolean;
-  phase: 'lobby';
   serverTime: number;
 }
 export interface Welcome {
@@ -60,11 +144,16 @@ export interface Welcome {
 export type Action =
   | { type: 'claimSeat'; seatId: number }
   | { type: 'releaseSeat' }
-  | { type: 'placeTower'; x: number; y: number }
+  | { type: 'placeTower'; x: number; y: number; towerType: TowerType }
   | { type: 'sellTower'; towerId: string }
-  | { type: 'setCapacity'; count: 1 | 2 };
+  | { type: 'setCapacity'; count: 1 | 2 }
+  | { type: 'startMatch' }
+  | { type: 'startWave' }
+  | { type: 'chooseReward'; offerId: string; choiceId: string; towerId?: string }
+  | { type: 'equipItem'; itemId: string; towerId: string }
+  | { type: 'resetMatch' };
 export interface Command {
-  protocolVersion: 1;
+  protocolVersion: typeof PROTOCOL_VERSION;
   id: string;
   action: Action;
 }

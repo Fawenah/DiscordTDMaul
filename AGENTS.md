@@ -15,7 +15,7 @@ The overseer owns scope, shared contracts, integration, and the final runnable c
 | Client/art | apps/client, rendering, UI, editor interaction | project-planning/art-and-client.md |
 | Overseer | root config, shared contracts, integration, roadmap | project-planning/session-log.md |
 
-These directories now exist. Assign narrower ownership per task. The editor is a joint systems/client task after gameplay proves the schema. The server's LobbyModel currently contains the foundation's test placement/economy; migrate game rules into packages/simulation during milestone 2 while retaining the transport-independent boundary.
+These directories now exist. Assign narrower ownership per task. The editor is a joint systems/client task after gameplay proves the schema. GameSimulation in packages/simulation owns placement, economy, navigation, combat, waves, and match state. LobbyModel only handles guests, seat control, command validation/deduplication, host permissions, and the no-controller pause condition. Keep game rules out of the transport layer.
 
 ## Session practice
 
@@ -25,6 +25,7 @@ These directories now exist. Assign narrower ownership per task. The editor is a
 - Implementation sessions target a runnable increment. A lobby is not yet a playable TD; localhost is not an external multiplayer test.
 - Use focused delegation, summarized handoffs, and existing records to reduce duplicate work and token use.
 - Test meaningful multiplayer failure modes: seat races, permissions, reconnect, path blocking, and map validation.
+- Prefer focused checks for the changed rules/UI and deterministic checkpoints (`npm run test:quick`, `npm run test:ui`, `npm run test:paths`; manual `npm run scenario -- cards`, `boss`, `paths` or `breach`). Do not rerun full real-time matches or every simulation for routine iteration. Reserve broad regression for changes spanning core contracts, failures, or release readiness; record exactly which checks ran.
 - Ask for tools when needed; prefer free/open-source options. Do not implicitly publish, spend money, or create accounts.
 
 ## Invariants

@@ -1,24 +1,31 @@
 # Staged implementation plan
 
-Status: milestones 0 and 1 complete; milestone 2 is next. Updated 2026-12-26.
+Status: milestones 0–2 complete. Stage 2.1 tower variety, cards, automatic timing, boss rewards and locked evolution paths are implemented; local integration checks pass. Remote playtest remains milestone 3. Updated 2026-12-26.
 
 ## Product target
 
+Interim map authoring implemented (2026-12-27): `npm run maps:convert` translates spreadsheet exports from `maps/rawMaps/*.txt` into validated JSON assets. Fork in the Road supplies a six-seat/six-spawn fixture. The visual editor remains planned. Before registering that fixture for play, extend the current two-seat transport/UI and first-spawn wave emission; conversion alone does not provide expanded multiplayer support.
+
 Friends follow a browser link, occupy map seats or spectate, build mazes in their zones, and defend a shared village. Replacement players inherit abandoned defenses and economy. The same game later runs inside Discord.
 
-The first playable MVP has two seats, one tower, one walker, three waves, shared lives, breach attacks when blocked, and victory/defeat. Map creation and Discord delivery follow separately.
+The implemented game has two seats, four base tower types, eleven waves including bosses at 5 and 10, shared lives, final-hit gold plus completion bonuses, breach attacks, and victory/defeat. Stage 2.1 adds per-seat seeded card drafts, rarity tiers plus one rare legendary bounty card, ten-second automatic intermissions, direct inventory controls, and eight ability evolutions with seat-owned prerequisites. Tower durability rewards are removed and blockades rapidly lose towers. See [run progression](run-progression.md). Next is feel/balance using short checkpoints and remote playtesting; map creation and Discord delivery follow separately.
 
 | Milestone | Deliverable | Exit check |
 | --- | --- | --- |
 | 0 — Complete: reset/plan | Remove prototype, document architecture/ownership | Old source/dependencies gone, reference retained, plans agree |
 | 1 — Complete: multiplayer foundation | Fresh workspace, browser lobby, rooms/seats | Verified two clients/third spectator, refresh/reconnect/takeover |
-| 2 — Playable defense | Isometric map, build/sell, combat, waves, lives, breach | Solo/two-player win/loss; replacement inherits exact assets |
+| 2 — Complete: playable defense | Isometric map, build/sell, combat, waves, lives, breach | Solo/two-seat win/loss, combat reconnect/takeover, rematch verified |
+| 2.1 — Implemented: run variety | Four towers, tiered cards, ability evolutions and prerequisite chains, items, automatic waves | Targeted ability/economy/permission checks and short two-boss UI chain verified; full eleven-wave balance remains a playtest task |
 | 3 — Remote playtest | Deployable service, secure public endpoint, connection errors | Separate-network players finish a match and reconnect |
 | 4 — Map creator | Paint tools, validation, JSON import/export, route preview | Create and play a second map without changing game logic |
 | 5 — Discord Activity | SDK adapter, authorized room mapping, proxy setup | Friends launch in Discord, share a room, play/reconnect |
-| 6 — Content/atmosphere | Enemy abilities, fifth-wave bosses, tower choices, art | Additions preserve MVP checks and earn scope in playtests |
+| 6 — Further content/atmosphere | More enemy abilities, additional cards/items/towers, original art | Additions preserve progression checks and earn scope in playtests |
 
-Milestones can span sessions. Each implementation session leaves the latest completed increment runnable. End at coherent boundaries rather than trying to consume a usage allowance. The current increment is a multiplayer building camp, not yet a playable tower defense match.
+2026-12-27 increment: camp creation now selects between the original 12×20 Long Glade and the user's 10×20 Thin layout. A validated server catalog supplies names, dimensions and supported player counts; clients submit only a registered map ID. Refresh, join, takeover and rematch retain the selected layout. This provides a second playable map before the browser editor milestone; no editor UI is implied. Protocol is now 8.
+
+2026-12-27 follow-up: added a 5-gold Wall blocker alongside the four upgradeable towers, plus overhead slow/burn/freeze icons and matching text feedback. Wall has no attacks, upgrades or item slots and obeys normal breach rules. Protocol is now 9. Six focused checks and one short multiplayer browser scenario passed; no full-match balance claim is implied.
+
+Milestones can span sessions. Each implementation session leaves the latest completed increment runnable. End at coherent boundaries rather than trying to consume a usage allowance. The current increment is a playable eleven-wave cooperative tower defense run with seat-owned progression and cross-tower evolution chains.
 
 ## Milestone 1: delivered foundation
 
@@ -33,11 +40,25 @@ All six steps below are implemented. The contracts use explicit authoritative sn
 
 Check simultaneous claims, stale reconnect after takeover, spectator rejection, out-of-zone rejection, and late-join reconstruction. Use server-issued resume credentials: display names and room codes are not player identity.
 
-## Milestone 2: next — connected gameplay
+## Milestone 2: delivered — connected gameplay
 
 Systems implements headless simulation, networking integrates its adapter, and client renders authoritative snapshots/input results. Deliver small runnable slices: movement/leaks; build/sell/reroute; tower/breach combat; three waves/win/loss/reset.
 
 Verify no building over living enemies, tower destruction clears navigation, duplicate commands do not charge twice, and each escape costs exactly one life. Keep multiple goals, movement classes, upgrades, and bosses out of this slice.
+
+Delivered: GameSimulation owns fixed-step rules and economy; Navigation caches open and breach distance fields; the server steps at 20 Hz and publishes combat state at 10 Hz; the client interpolates creatures and displays health, attacks, lives, waves, outcomes, and rematch controls. Capacity freezes after match start. No-controller pause discards elapsed time. Protocol is now version 2; clients from milestone 1 need a refresh.
+
+## Milestone 2.1: delivered run variety
+
+Slice A: watchtower, stone lobber, dew bell and wind chime, with distinct roles/prices, bounded splash, strongest-only slow/aura rules, buttons and inspection. Slice B: tiered three-card seat drafts, current/future tower modifiers, ten-second automatic intermissions, random end-of-following-wave defaults and no-controller clock pause. Slice C: eleven-wave run, bosses at 5/10, one-slot items, manual inventory, eight ability evolutions and prerequisite chains. The collapsible path panel shows selections, locks and missing requirements. The initial start remains untimed. Rematch clears progression; takeover preserves it exactly.
+
+Slice D remains ongoing: feel/balance and real-player feedback. The [feature specification](run-progression.md) records implemented values, eligibility, ownership, stacking, item loss, and future prerequisite-tree extensions. Functional tests establish playable runs; they do not establish final balance or timing accessibility for every player.
+
+Systems owns rewards/timing/abilities; networking owns authorized and idempotent selections; client owns cards, path planning and item targeting. The overseer agrees shared contracts first. Protocol 7 carries build history, enemy status timers and ground effects alongside progression. Routine checks target the changed subset, with card/boss/path/breach checkpoints rather than full real-time runs. Earlier complete-run evidence predates the new eleven-wave balance.
+
+## Milestone 3: remote playtest
+
+Package the already built same-origin application for a reachable HTTPS/WSS host. Review hosting limits/costs and connection limits, verify forwarded-host/origin behavior, provide useful room-expiry errors, measure room tick duration/bandwidth, and complete a physical separate-network session. Nothing has been published. Keep the current local workflow intact and ask before any action needing an external account, credentials, or spending.
 
 ## Proposed layout
 

@@ -53,3 +53,168 @@ Passed: removed-artifact assertions, preserved-reference assertion, eight Markdo
 Milestone 1 is a working multiplayer building camp, not a combat game. No enemies/waves/lives/breach attacks, match reset, editor, or Discord integration yet. Sessions are memory-only and local Chrome contexts do not establish physical-device LAN or public internet interoperability. Native SDK recovery is disabled in favor of one app-owned resume flow. Touch/pan/cancel and comprehensive viewport coverage remain deferred.
 
 Next: milestone 2. Move placement/economy into the headless simulation, add fixed-step movement/leaks, rerouting and breach attacks, tower combat, three waves, lives, victory/defeat/reset, and authoritative gameplay snapshots. Preserve the proven seat lifecycle and startup workflow.
+
+## 2026-12-26 — Milestone 2: playable defense
+
+### Completed
+
+- Overseer coordinated focused algorithm/correctness, simulation-test, and rendering reviews. Delegates returned proposals without filesystem tools; the primary agent implemented and verified the integrated changes.
+- Moved placement, money, selling, navigation, combat, and match progression out of LobbyModel into the transport-independent GameSimulation.
+- Added fixed 50 ms steps, cached reverse ordinary/breach distance fields, stable targeting, cardinal movement, legal blockades, adjacent tower attacks/destruction, and rerouting after occupancy changes.
+- Protected both endpoints of moving enemies from building. Opening another route interrupts a breach; multiple attackers cannot remove/reward the same entity twice.
+- Added one walking creature, one ranged tower, three progressively stronger manual waves, shared lives, one-life escapes, equal seat rewards, victory/defeat, and clean terminal rematch while retaining seats.
+- Integrated version-2 snapshots, 20 Hz stepping/10 Hz combat delivery, frozen active capacity after start, seated-host start/rematch, controller wave starts, late joining, and no-controller pause without elapsed-time catch-up.
+- Fixed host handoff on entering spectator mode, so connected seated players can still start or rematch.
+- Added persistent creature meshes, bounded interpolation buffers, health bars, hover range, pooled shot/breach effects, reduced-motion handling, match HUD, pause/error notices, outcomes, and rematch controls. Idle maps avoid continuous rendering.
+
+### Validation
+
+- `npm test`: 28 passing tests, covering the previous room/map behavior plus combat, moving-edge placement, ordinary-route preference, breach/destruction/resume, alternate-route opening, leak/reward once, final-life defeat precedence, reset, controller pause, host spectating handoff, and complete default solo/two-seat win/loss.
+- A real WebSocket integration check exercises active-wave late join, spectator rejection, disconnect pause, and resume with the same lives/wave in addition to seat races and stale-token denial.
+- Five full browser scenarios passed in development; all six scenarios have now passed against the built application, including real-time three-wave solo victory with combat refresh/rematch, mid-wave inherited defenses, undefended defeat/rematch, and the original lobby/pointer checks. The two host-transfer-related browser scenarios were rerun after the handoff fix and passed.
+- The initial defeat UI test incorrectly accepted the pre-command between-waves state. It now waits for the wave to start before checking completion; the corrected run passed in 35.5 seconds.
+- `npm run build`, `npm run format:check`, and Git whitespace checks pass. The known non-blocking renderer bundle-size warning remains.
+- Visually inspected the active-combat screenshot. Gameplay screenshots are ignored under test-results/.
+
+### Playtest baseline
+
+Solo can win from four affordable towers at (2,12), (2,14), (2,16), (4,17). A defended two-seat team can complete all waves; an undefended team loses. This establishes functional balance for a short test, not final difficulty tuning.
+
+### Limits and next target
+
+The playable MVP is still local and in-memory. No public host, physical-device network test, Discord integration, map editor, durable saves, abilities, bosses, upgrades, or new paid tools/assets. Creature movement conservatively snaps at turns to avoid interpolating through walls. Broad mobile/accessibility and load testing remain future work.
+
+Next: milestone 3, remote-play packaging and a real separate-network session. Review HTTPS/WSS hosting, origin/proxy handling, room-expiry recovery, and performance measurements before selecting/publishing a host. Do not disturb the current local startup path.
+
+## 2026-12-26 — Planned run progression and tower variety
+
+Requested scope: update the feature plan, not implement gameplay in this turn.
+
+- Added run-progression.md for seat-owned three-card upgrades after ordinary waves, random boss items on individual own towers, and a shared five-second choice/automatic-wave window.
+- Proposed a four-tower test roster: direct attack, splash attack, slow effect, and same-seat attack-rate aura, with distinct provisional prices.
+- Defined run-only permanence, exact takeover ownership, timeout defaults, pending items, item slots/loss rules, seeded offers, stacking/caps, no-controller pause, and deadline/selection races. Recommendations are labeled separately from the requested direction.
+- Added planned gameplay stage 2.1 before remote playtesting, split into runnable tower-role, card/timing, boss-item, and feel-testing slices. A six-wave prototype exercises the wave-5 item in wave 6.
+- Updated roadmap, decisions, systems, networking, client, and README links. Current three-wave manual-start gameplay and all runtime files are unchanged by this planning update.
+
+Validation: documentation links and Git whitespace checks; runtime tests are unnecessary for this documentation-only change.
+
+## 2026-12-26 — Stage 2.1 A: four tower roles
+
+Delivered a runnable tower-variety slice. Three waves still start manually; cards, five-second automatic timing, boss items, and six-wave progression remain future slices.
+
+- Overseer owned shared contracts, server integration, combat, browser integration, and documentation. Two focused agents owned client files and new roster tests respectively, with no overlapping edits.
+- Added watchtower (20 gold), stone lobber (35), dew bell (25), and wind chime (30). Splash has a bounded radius/eight-target cap. Slows do not stack; auras affect only own-seat attack towers and do not stack. Supports deal no damage. All refunds are floor(75% of price).
+- Derived stats come from live sources rather than accumulating multipliers. Partial attack readiness survives aura changes. Sale/destruction immediately removes effects. Seats preserve exact typed defenses through reconnect/takeover.
+- Protocol 3 requires explicit known tower types and rejects old versions, forged prices/stats, missing types, and unknown types. Server owns costs and combat values.
+- Added palette, prices/descriptions, four silhouettes, range previews, slow/aura/splash feedback, and keyboard/hover inspection with authoritative stats, source, owner, and refund. Spectators can inspect.
+
+Validation: `npm test` passes 39 tests; `npm run build`, `npm run format:check`, and `git diff --check` pass. All seven browser scenarios passed against the built app using Chrome, including full three-wave solo victory/combat refresh/rematch, active-wave takeover, defeat/rematch, prior lobby/pointer checks, and new mixed-roster controls/refunds/inspection/takeover. Visually inspected the mixed-roster screenshot. The known Three.js bundle-size warning remains. No deployment, external-device test, dependency installation, or paid assets were needed.
+
+Next: stage 2.1 B, seeded three-card per-seat run upgrades with a shared five-second automatic intermission, timeout fallback, and paused clocks when no controllers remain. Then stage 2.1 C adds boss 5/items and a six-wave run. Current balance is provisional; a physical multiplayer feel test is still needed.
+
+## 2026-12-26 — Tower controls and aura preview refinement
+
+Replaced the tower dropdown with four individual buttons showing icons, names, prices, roles, and selection state. Buttons support keyboard activation and remain disabled for spectators. Clicking a tower switches to building that type.
+
+Aura placement and existing-aura hover previews now highlight eligible grid squares in gold, matching the server's center-distance and same-seat rules. Source cells and occupied supports are excluded. Other tower ranges remain circular. Pooled highlight meshes avoid repeated geometry allocation and are cleaned up with the board.
+
+Validation: production build/typecheck, formatting and whitespace checks pass. Four focused browser scenarios passed against the built app, covering shared building, spectator permissions, refresh/takeover, pointer placement, and button-based mixed defenses/refunds/inspection. Reran the roster scenario after adjusting the visual-check pointer to an empty cell. Visually inspected the screenshot showing the aura grid preview and four tower buttons. No gameplay or protocol changes; draft/timing work remains next.
+
+## 2026-12-26 — Final-hit gold plus wave bonuses
+
+Changed the economy per user request: each killed creature immediately pays its bounty to the seat owning the tower that lands the final hit. Default bounty is 2 gold; the current single-monster-type wave supports an optional integer bounty from 0 to 1000. Every active seat still gets the existing 20-gold completion bonus, including temporarily vacant seats. Leaks, nonlethal attacks, support effects, and breach damage pay no bounty. Earned bounties remain after a later defeat; rematch resets income.
+
+The authoritative kill branch handles bounty payment, so splash victims pay once and dead creatures cannot pay another tower. Existing snapshots already carry seat gold; no new client command or protocol change. Added the rule to the client notice and documentation. Resume/takeover preserve funds earned while a seat was disconnected.
+
+Overseer implemented/integrated combat, server/browser tests and documentation; one focused agent owned only the new kill-gold test file. Validation: all 47 server/simulation tests pass, including seven new bounty cases plus disconnected-seat/replay coverage. Production build/typecheck, formatting and Git whitespace checks pass. All three full gameplay browser scenarios pass against the built app: solo victory with live income/refresh/rematch, active-wave takeover, and undefended defeat/rematch. Updated previous fixed-gold expectations to include bounties. The known bundle-size warning remains. No deployment or dependency changes. Drafts and automatic timing remain next.
+
+## 2026-12-26 — Build-zone boundaries and no-build surfaces
+
+Addressed High meadow's similar ground/path colours. Active build zones now use stronger green (seat 0 / Player 1) and terracotta (seat 1 / Player 2), with dark outlines along their boundaries. Shared and inactive ground uses grey tiles with diagonal stripes; permanent walls are raised grey stone. Legend and empty-cell hover/keyboard inspection identify ownership and no-build restrictions. Solo marks High meadow inactive. No map permissions, gameplay rules, or protocol changed.
+
+Validation: production build/typecheck, formatting, and whitespace checks pass. Five focused browser scenarios passed against the built app, including the new High meadow boundary scenario: its last buildable row accepts its owner's tower, the neighbouring shared-path row rejects it without spending gold, and inspection distinguishes foreign zones, walls, and inactive solo zones. Existing lobby, pointer placement, mixed-roster, refresh, takeover and spectator checks pass. Visually inspected the two-player screenshot. This small client task stayed with the overseer to avoid unnecessary delegation.
+
+Next remains stage 2.1 B: three-card per-seat upgrades, five-second automatic intermissions, timeout defaults and paused-clock/reconnect tests. Then boss 5/items and a six-wave run, balance/remote playtesting, map creator, and Discord integration.
+
+## 2026-12-26 — Run progression, evolution paths and revised reward/storage rules
+
+Implemented a six-wave progression run and incorporated the user's timing, eligibility and inventory refinements before final delivery. The earlier five-second/first-choice/automatic-item proposals are superseded by these rules.
+
+- Agreed shared contracts first. The overseer owned catalogs, contracts, browser integration, roadmap/decisions/specification/README and the final runnable check. Three focused agents owned simulation/tests/systems record, server/tests/networking record, and client/art record, with no overlapping edits.
+- Ordinary waves offer three distinct seat-owned cards. Nine card types include three all-role generic bonuses (range, maximum health and repair); five items include three universal equivalents. Scoped rewards require current own matching towers. Selling or destruction replaces newly unusable offered choices while retaining eligible choices, offer identity and deadline.
+- Waves start automatically after ten active seconds (200 fixed steps). Rewards remain selectable throughout the following wave and resolve randomly at that wave's end if missed. The server seeds each seat/offer independently. No-controller pause freezes combat, repair and intermission time without catch-up; one missing choice cannot hold up the team.
+- Wave 5 mixes walkers with one boss; wave 6 exercises its reward. Boss rewards offer items and eligible evolutions. Each of four base tower types has two mutually exclusive seat paths, applying to current/future towers; choices survive takeover and exclude the opposite path from later offers. Prerequisite metadata/checks support future content; no higher-tier tree UI is included.
+- Items have unique instances and one slot per tower. Reward items default to storage or can equip directly to a chosen compatible own empty slot. Storage requires explicit assignment, including after building a new tower. Selling returns the exact item instance to storage for reassignment; destruction loses it. There is no detach or direct transfer action. Invalid, foreign, occupied and replayed requests do not consume or duplicate assets.
+- Added reward buttons, separate next-wave countdown/end-wave deadline, random-selection feedback, progression summaries, item storage/target controls, evolved/item-bearing tower markers and distinct boss visuals. Inspection shows derived bonuses, health repair and source effects. Protocol is 5; older clients must refresh.
+
+Validation: all 83 server/simulation tests pass, including exact timing, active-wave choice, random expiry, eligibility refresh, damaged-tower health/repair, item identity through sale/re-equip, exclusive paths/prerequisites, mixed boss accounting, pause/resume/takeover and default six-wave solo/team reinvestment wins. Production build/typecheck, formatting and whitespace checks pass. All ten browser scenarios passed across the full regression and focused reruns: default six-wave solo victory/reinvestment/rematch, active-wave takeover, defeat/rematch, lobby and build permissions, pointer placement, zone boundaries, mixed towers, two-seat item/evolution independence, and the full reward/storage lifecycle. The latter verifies offers through the following wave, random expiry, no-controller pause, refresh/takeover, boss path selection, manual equipment, sale return and re-equipment of the same item instance. Its longer final-wave fixture required a forty-second completion wait; timed artifact capture was moved after reward actions. Visually inspected the updated boss/item/evolution screen. Physical separate-network play and balance remain unverified. The known renderer bundle-size warning remains. No dependencies, accounts, publishing or paid tools were needed.
+
+Next: real-player balance and timing feedback, remote browser playtesting, map creator, then Discord delivery. More towers/tiers/enemy abilities remain future content.
+
+## 2026-12-26 — Faster iteration, rarity cards and direct inventory controls
+
+Bounded increment: replace durability rewards, add rarity/economy choices, show current build attributes, and equip items by selecting item then tower. The overseer agreed the protocol/catalog semantics and delegated separate simulation/contracts and client ownership. Root owned command-adapter coverage, short browser scenarios, reusable presets/scripts and integration documentation. No overlapping edits or extra networking delegate were needed.
+
+- Protocol 6: ten card effects each have common/uncommon/rare/epic versions (40 definitions). Weights 60/25/12/3; values scale 1/1.5/2.5/4 with integer income/lives rounded. Draft three different base effects, then roll rarity independently. Existing valid choices keep their tier during eligibility refresh. Type-specific rank limits span all rarities.
+- Removed tower-health and repair rewards and regeneration processing. Generic options now include range, shared lives, kill income and wave income; damage/speed require own attack towers. Shared lives grant once and cannot revive an ended match. Income remains seat-owned. Universal items give range, +1 owner-seat kill income or +5 wave income while equipped; stored items grant nothing.
+- Default walkers and boss move 50% faster (4.5–5.4 and 2.25 cells/second). A blocking 100-health tower takes two 50-damage hits at half-second intervals. Full blockades have no durability upgrades to offset their cost.
+- Tower buttons display card/path-aware damage, attacks per second, range and effects before instance items/nearby auras. Inventory uses visible buttons, then a click on a compatible own empty-slot tower. No tower-coordinate dropdowns. Invalid targets retain selection; Escape/Cancel/build/sell cancel it. Keyboard grid actions also equip. Selling returns the same item instance for reassignment, destruction loses it, and refresh/takeover preserve assets.
+- New `npm run test:quick` targets reward/economy/breach plus server authorization; `npm run test:ui` builds and runs two short checkpoint browser scenarios. `npm run scenario -- cards`, `boss` or `breach` creates a repeatable paused camp with example defenses on an isolated loopback server at port 2568. Presets reconstruct checkpoints with ordinary commands, not production debug payloads or durable saves. Reward presets intentionally use test combat values. Restart to reset.
+
+Verification: 17 targeted simulation/server tests pass in 0.58 seconds, including forty-card rarity definitions/weighted deterministic offers, ownership, lives, income, rapid breach, item identity and strict rarity command validation. Two short browser checkpoints pass in 15.6 seconds, covering rarity display, current tower summaries, item-then-board clicks, invalid targets, spectator denial, Escape, sale/re-equipment and refresh. Production build/typecheck, formatting and whitespace checks pass. Manually started and stopped the boss and complete-blockade preset launchers; inspected the updated interface screenshot. No complete six-wave or full regression suite was run for this increment, per the user's faster-iteration preference. Earlier full-match wins predate this tuning and are not a current balance guarantee. No tools, dependencies, publishing or accounts were added.
+
+Next: use short checkpoints and human play to tune the faster pacing and reward strength, then prepare a remote playtest. Broader regression is reserved for relevant core changes, failures and release readiness.
+
+## 2026-12-26 — Ability evolutions, prerequisite paths and bounded kill income
+
+Implemented a bounded ability/economy increment. The overseer agreed protocol 7 and effect attribution first, then delegated simulation/contracts, client/path presentation, and focused server authorization checks with separate file ownership. Root owned browser integration, presets, scripts, current planning/specification and final checks.
+
+- Replaced eight generic evolution bonuses with three-shot Rapid Fire, Ember burn, Cinder ground fire, Frost splash chill, Ice Bell freeze chance, Fire Bell continuous damage, Bounty Chime income aura and War Chime damage aura. Evolved bells retain slow and chimes retain speed aura. Fire Bell and ground fire stack as distinct abilities; overlapping copies within either effect use the strongest source. Status/patch timers are bounded fixed-step state, pauses freeze them, and rematch clears them. Delayed damage credits its source seat exactly once; a sold source cannot earn equipped-item or positional-aura income.
+- Prerequisites belong to seats: historical Wind Chime construction unlocks Rapid Fire; selected Fire Bell unlocks Ember/Cinder; selected Ice Bell unlocks Frost. A current target base tower is still required. Build history and selected prerequisites survive sale, refresh and takeover. Branch selection locks the opposite path for that base type. A collapsible Evolution paths panel shows requirements, availability, selections, locks and dependent unlocks; it never grants an unoffered reward.
+- Extended the default run to eleven waves, with bosses at 5 and 10, so players can acquire a prerequisite and then a dependent evolution before using both in wave 11. Later-wave values are preliminary. Added a seeded three-wave `paths` preset with two early bosses for short UI/manual iteration. Retained six-wave lifecycle fixtures are explicitly configured separately from the current run; they were not replayed for balance claims.
+- Removed ordinary kill-income cards. Legendary Bounty purse has a separate 0.1% chance per eligible ordinary draft, grants +1% BASE bounty, and is selectable once per run. It adds with the strongest own Bounty Chime percentage rather than compounding bonuses. Centigold accumulates privately per seat until a whole coin is payable; takeover preserves it and rematch clears it. Bounty Chime adds 1% per current own live tower, capped at 20%, to nearby own attack-tower kills; build/sell cycling cannot permanently increase it.
+- Bounty banner adds +1 only to final hits credited to its equipped attack tower. The three universal fallback items are Wide lens, Harvest charm and new Wayfarer compass. New Supply cache gives immediate gold instead of a snowballing kill bonus and preserves three always-usable ordinary choices even after range caps. Catalogue: forty ordinary tiered cards plus the unique legendary; six items.
+- Added static burn/freeze/chill/ground-fire rendering and text effect counts. Tower buttons and inspection describe current abilities and retained effects. `npm run test:paths` targets the short elemental UI chain; `npm run scenario -- paths` recreates its initial checkpoint. No assets, dependencies, accounts or publishing were needed.
+
+Verified **31 focused simulation/server tests** in 2.0 seconds: all abilities, timers, damage ownership, distinct fire stacking, bounded freeze, strongest own auras, live tower income scaling, percentage carry, item-local kills, rarity pools, permission/replay/forgery checks, build history and takeover/rematch. The short Fire Bell → Cinder Lobber browser scenario passed in 38.2 seconds, covering prerequisites, sale history, refresh, exclusive locks, current tower labels and live ground fire. The targeted card browser check passed in 3.3 seconds. Production build/typecheck, formatting and whitespace checks pass. Inspected the path/effect screenshot. Full simulations, complete real-time matches and external multiplayer playtests were deliberately not run; eleven-wave balance remains unverified.
+
+Next: use the path checkpoint and real players to tune ability strength, freeze readability and later waves before remote delivery. Keep targeted verification as the default iteration workflow.
+
+## 2026-12-27 — Camp map selection and Thin layout
+
+Implemented a bounded map-selection increment. One focused systems delegate owned the thin JSON, simulation catalog/validation checks and systems record. The overseer owned protocol 8, server/model admission, creation picker, API/room/browser checks and integration records.
+
+The user's supplied Thin file is 10×20; its terrain, spawn/goal and valid build cells were preserved, including downstream zone row 10. Assigned unique ID starter-glade-thin and name The Long Glade (Thin). Removed 24 stale zone coordinates: twelve per seat on the new wall/outside the narrowed map. Both layouts validate and require travel through upstream then downstream; solo cannot bypass seat 0.
+
+Added a private validated catalog with detached map lookups and summaries. GET /maps supplies metadata/default selection. Creation accepts a registered map ID and valid seat count; missing IDs default to the original 12×20 layout. Invalid/path/object IDs reject. Clients cannot replace maps via join options or gameplay commands. Selected maps survive refresh, takeover and rematch. The picker shows dimensions/seat support with loading/retry handling, and existing board framing/keyboard limits use snapshot dimensions.
+
+Verified 12 focused checks (map validation/catalog plus model and real WebSocket map admission), all passing in 1.7 seconds. A two-browser creation/join/placement/refresh scenario passed in 5.0 seconds; inspected its Thin-board screenshot. Production build/typecheck, formatting and whitespace checks pass. No full simulations or match replay, dependencies, publishing or tools were needed. Map editing remains a future milestone.
+
+## 2026-12-27 — Monster status icons and five-gold Walls
+
+Implemented both requested features directly after two focused delegates hit a usage limit before making changes. No delegate proposal was treated as implemented work. The overseer owned contracts, systems, client, focused checks and workstream records for this bounded increment.
+
+Added Wall (`wall`, blocker role): price 5/refund 3, standard 100 health, zero range/attacks/effects, no cards/evolutions/item slots. Generic seat gold/lives remain independent rewards. Walls obey normal zone/occupancy/permission/pathfinding rules and rapidly breach like other towers; they count as live buildings for Bounty Chime. The client shows a separate button, stone barricade, blocker inspection and no range preview/evolution group/item target. Protocol 9 prevents older clients silently misinterpreting the new tower type.
+
+Added original overhead icon rows: blue hourglass slowed, orange flame burning, white snowflake frozen. Multiple statuses coexist, including slow under freeze. A shared client helper derives icons and text counts from authoritative timers/sources, with burning also reflecting live ground patches and Fire Bell range. Camera-facing sprite textures/materials are shared and disposed with the board, creature removal drops its icon group, and reduced motion retains static icons. Replaced the redundant old burn cone; kept slow/freeze body cues.
+
+Verification: `npm run test:walls` equivalent focused files passed **6/6 in 0.19 seconds**, covering cost/refund, placement, rapid blockade destruction without attack damage, immunity to generic tower cards and item targeting, server ownership/replay, simultaneous status expiry and continuous-fire status detection. The short two-browser Wall/status scenario passed in **7.7 seconds**, verifying purchase/sale/rebuild, spectator denial, four evolution groups and live overhead slow icons. Screenshot visually inspected. Production build/typecheck, formatting and whitespace checks pass. No full simulation suite or complete match replay; no map JSON, dependencies, external assets or publishing changed.
+
+
+## 2026-12-27 ? Branching evolution tree
+
+Implemented a bounded client presentation increment directly. Moved the collapsible Evolution paths display below the board/sidebar per user steering. Each of four base towers connects to two evolution branches, preserving current seat eligibility and permanent path locks. Linked prerequisite labels navigate to and highlight the required tower/evolution. Included state legend, tower icons and a contained, keyboard-scrollable narrow-screen layout. No rule, contract or map changes.
+
+Verification: production build/typecheck passed (existing large-bundle advisory remains). Existing short two-browser Wall/status scenario passed in 6.8 seconds, retaining four path groups; desktop screenshot visually inspected. A direct 390px Chrome check passed: tree below board, no document horizontal overflow, four roots/eight branches, and prerequisite link targets Fire Bell. Changed-file formatting check passed. No full simulations or complete matches rerun.
+
+
+## 2026-12-27 - Spreadsheet map converter
+
+Completed a bounded interim map-authoring increment directly: npm run maps:convert, pure parser, focused tests and instructions. Supports spreadsheet wall/terrain/spawn/goal tokens and one-based player labels 1-9. Existing map validation checks geometry and solo-path invariants before output. Schema now allows nine zones; no protocol or gameplay changes. The unchanged user example produced maps/fork-in-the-road.v1.json (27x36, six zones, six spawns, one village goal). All inputs validate before batch output; output is deterministic and formatted.
+
+Verified: 11/11 focused tests via npx tsx --test tests/unit/raw-map.test.ts packages/simulation/test/map.test.ts (0.18 seconds), npm run typecheck, actual converter runs, changed-file Prettier and git diff --check. No full simulations, client builds or multiplayer matches. Generated asset intentionally remains outside the shipped catalog: two-seat transport/UI and first-spawn-only wave emission need a separate increment before this six-seat test map is playable. Visual map editor remains planned.
+
+
+## 2026-12-27 - Zero-based raw map seats
+
+Per revised user export, changed converter labels from 1-9 with subtraction to direct seat IDs 0-8. Updated instructions and existing tests; regenerated the six-seat Fork in the Road JSON. Source text preserved. Actual conversion, five focused parser/map tests (0.17 seconds), formatting and whitespace checks pass. No build, full simulation or browser run needed for this bounded parser correction.

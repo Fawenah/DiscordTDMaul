@@ -1,6 +1,10 @@
 # Networking and multiplayer
 
-Owner: networking workstream. Status: milestone 1 implemented and verified locally.
+2026-12-27: protocol 9 recognizes Wall through the existing known-tower parser. Placement/economy rules remain in GameSimulation. One focused model test verifies spectator denial, wrong-zone rejection, the five-gold price and duplicate-command protection. No transport-specific Wall rules were added.
+
+2026-12-27: protocol 8 adds camp map selection. GET /maps exposes detached summaries and the default ID from the validated simulation catalog. Room creation accepts only a registered mapId and supported seat capacity; omitted IDs retain the original layout. Unknown/path/object IDs reject, and join options cannot change an existing camp's map. LobbyModel constructs GameSimulation with the selected catalog map; rematch resets assets without changing it. Two targeted server checks cover API/real WebSocket admission, bounds, defaults, join inheritance and map retention through reset.
+
+Owner: networking workstream. Status: milestones 1–2 and the stage 2.1 progression adapter implemented and verified locally.
 
 ## Goals and stack
 
@@ -16,11 +20,11 @@ A room has an opaque ID, map/protocol versions, bounded connections, configured 
 
 Stable seat IDs own gold/towers; framework connection IDs never own assets. One connection controls at most one seat or spectates. One seat has at most one controller.
 
-| Seat state | Admission rule |
-| --- | --- |
-| Available | Claim atomically; preserve existing towers/economy |
-| Occupied | One connected controller; other claims fail |
-| Reserved | Disconnected controller may resume for 60 seconds |
+| Seat state | Admission rule                                     |
+| ---------- | -------------------------------------------------- |
+| Available  | Claim atomically; preserve existing towers/economy |
+| Occupied   | One connected controller; other claims fail        |
+| Reserved   | Disconnected controller may resume for 60 seconds  |
 
 Explicit release opens the seat immediately. Timeout releases control without resetting assets. Resume credentials cannot displace a later controller; use server-validated ownership generations or equivalent revocation. Test simultaneous claims and reconnect-versus-takeover races.
 
@@ -30,7 +34,9 @@ The lobby defaults the first player to downstream seat 0. Select active capacity
 
 New and returning clients receive complete current state before interacting. Late joining requires no combat-history replay. Spectators cannot mutate gameplay.
 
-Host configures lobby/starts match. Any active controller may request a later wave when simulation permits it. Transfer host permissions on departure; host status grants no authority over simulation outcomes.
+Host configures lobby/starts match. Any active controller may start the first wave; subsequent waves start automatically after the simulation's ten-second intermission. Transfer host permissions on departure; host status grants no authority over simulation outcomes.
+
+Stage 2.1 now replaces manual later-wave requests with a ten-second authoritative intermission and automatic advancement. [Run progression](run-progression.md) defines seat-owned offers/items/variant paths, stable IDs, validated one-time selections, random timeout choices, stale-controller rejection, and reconnect without rerolls or a new timer. An offer remains selectable during the following wave; unresolved choices are selected randomly when that wave ends. Starting the next wave does not resolve the offer. The no-controller pause rule freezes both clocks. Choosing a reward does not advance or restart either clock.
 
 With another controller present, disconnected seats keep fighting/earning rewards. With no connected seat controllers, pause immediately; spectators alone do not keep combat running. Resume when a controller returns. Retain empty rooms for an initial configurable 10 minutes, then expire; also bound finished-room retention.
 
@@ -38,7 +44,15 @@ Simulation phases: lobby, betweenWaves, wave, victory, defeat. A separate pause 
 
 ## Commands and state
 
-Initial commands: claimSeat, releaseSeat, placeTower, sellTower, startMatch, startWave, resetMatch. Add upgrade only when implemented.
+Commands: claimSeat, releaseSeat, placeTower, sellTower, startMatch, startWave, chooseReward, equipItem, resetMatch. Protocol version 7 requires clients to refresh.
+
+`chooseReward` carries only an offer ID, an offered choice ID, and an optional tower ID. Its exact payload shape and bounded identifiers are validated before dispatch; an explicitly undefined/null target, forged ownership, seed, deadline, or bonus field is rejected. The adapter derives the acting seat from its connected controller and delegates phase, offer, eligibility, path lock, item slot and target rules to GameSimulation. Successful and rejected selections use the same per-session command replay protection as building.
+
+Choosing an item without a target creates a unique stored item instance. `equipItem` carries that stored instance ID and one tower ID; strict shape/identifier validation and current-seat authorization happen before simulation eligibility checks. Building never equips storage automatically. Selling returns the same instance to its seat's storage; destruction loses it. Equipping consumes one stored instance into one compatible, empty, own-seat tower slot. Replays, foreign targets, occupied/incompatible slots and forged item definitions cannot consume or duplicate stored items.
+
+Each room supplies a fresh noncryptographic unsigned 32-bit reward seed, unless test configuration supplies one. Complete snapshots carry the seed, per-seat progression, unresolved offers and their expiry wave, item storage, current tower variants/items/instance IDs and remaining fixed intermission ticks. Resume, late join and takeover receive that stored state rather than generating a new offer. Reward randomness is not an authentication mechanism.
+
+Ability evolutions add authoritative seat-owned `builtTypes` history, path prerequisites, derived ability stats and active enemy/ground effects to complete snapshots. Successful own builds establish history; selling does not erase it. A different seat's builds cannot satisfy a prerequisite. Rematch clears history with the rest of progression. These remain simulation rules: clients cannot send history, path, ability, rarity or stat values through strict command payloads.
 
 Gameplay requests carry protocol version/unique command ID. Validate shape/size, session, current control, phase, coordinates, terrain, occupancy, funds, and ownership. Deduplicate per session so retries cannot charge twice. Return accepted or a useful rejection code.
 
@@ -54,17 +68,26 @@ Discord later adds verified platform identity and authorized Activity-instance-t
 
 Implemented one Colyseus server, private invite-only rooms, guest sessions, per-tab resume credentials, atomic seat control, 60-second reservations, explicit release/leave, takeover, host transfer, capacity selection, runtime input validation, command deduplication, and bounded room retention. See apps/server/src/model.ts and server.ts.
 
-The room sends complete snapshots on change and every 500 ms for reservation countdowns. The planned 20 Hz simulation/10 Hz gameplay delivery will arrive with combat. This milestone uses room messages rather than Schema replication. Reconnect opens a new connection with our server-issued resume credential; native SDK retries are disabled to avoid competing recovery paths.
+The room now steps simulation at 20 Hz, broadcasts combat and intermission snapshots at 10 Hz, and also sends snapshots on commands/lifecycle changes and every 500 ms for terminal transitions/reservations. This uses room messages rather than Schema replication. Reconnect opens a new connection with our server-issued credential; native SDK retries are disabled to avoid competing recovery paths. No-controller pause skips steps entirely, with no accumulated catch-up. Host authority follows a connected seated player if the host becomes a spectator, preventing start/rematch deadlocks.
 
 Seats preserve towers/gold; selling refunds 75%. Bounds: 12 concurrent connections, 32 rooms, 128 retained guest sessions per room. Up to 4096 unique commands per guest session are retained without eviction so old IDs cannot become executable again; reaching the cap requires leaving/rejoining. Rooms without seat controllers expire after ten minutes.
+
+Kill income is server-owned: final-hit tower seat gets the monster bounty immediately, and enabled seats still get the wave-completion bonus. Gold already travels in seat snapshots, so this needs no new client command or protocol version. Disconnected seats keep earning from their towers while another controller keeps combat active; resume/takeover inherit those funds. Replaying a command cannot repeat a kill or payment.
 
 Verified model tests, real WebSocket integration (including simultaneous claims and reservation-expiry takeover), and three independent browser contexts. Refresh, release, inherited assets, and shared building passed through both the dev proxy and built same-origin server. External networks have not been tested.
 
 - Complete: pinned compatible server/client packages and proved rooms/reconnect/takeover.
 - Complete: shared command contracts with runtime validation and per-tab guest identity documentation.
-- Milestone 2: integrate simulation and authoritative combat snapshots.
+- Complete: simulation adapter, version-3 gameplay snapshots, seated-host start/rematch, any-controller wave start, frozen capacity, paused combat, and late-join reconstruction. Typed placement requires a known towerType; missing/unknown types, forged prices/stats, and old protocol versions are rejected. Only the server charges prices and derives stats. Snapshots include tower type/current stats/source and enemy slow state. Resume and takeover preserve mixed defenses exactly; replay cannot charge twice. Refresh older clients.
+- Complete stage 2.1 adapter: strict authorized reward/storage commands, version-6 complete progression snapshots, fresh room seeds, 10 Hz intermission updates, and frozen no-controller clocks. Eleven focused model tests cover replay/stale/late/foreign-seat/forged selections, exact remaining-time resume/takeover, active-wave choices and expiry, item storage/targeting, sale/re-equip identity and stats, incompatible/occupied slots, path preservation, and rematch reset. A second real WebSocket scenario verifies countdown delivery, paused clock, reconnect, takeover, offer retention into combat and random selection at wave completion. These are local checks, not an external multiplayer playtest; current exact check results are recorded in the session log.
 - Milestone 3: deploy/test separate networks and real disconnects.
 - Milestone 5: Discord adapter/proxy mappings.
+
+## Ability evolution iteration — 2026-12-26
+
+Implemented: protocol-7 snapshots carry simulation-owned build history, evolution abilities and active effects through the existing adapter; no new gameplay commands or transport rules are needed. Focused command checks now reject forged build history, selected paths and ability values. The prerequisite fixture builds and sells a Wind chime before choosing Rapid Fire. A two-seat check verifies that a foreign chime or rejected placement cannot unlock the path, successful own build history survives selling and controller takeover, and only the new controller can consume the inherited reward. Rematch clears build history with paths/cards/storage.
+
+Verified: `npx tsx --test apps/server/test/progression.test.ts` passed 13/13 checks (640 ms reported test duration). This includes existing item identity/storage, command replay, pause/resume and offer expiry coverage. Full WebSocket suites and real-time complete matches were intentionally not rerun for this iteration. Visual ability behavior and balance remain the systems/client workstreams' checks; remote-network validation remains milestone 3.
 
 ## Acceptance
 

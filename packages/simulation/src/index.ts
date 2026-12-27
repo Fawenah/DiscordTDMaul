@@ -1,5 +1,6 @@
 import type { GameMap, Tile, Tower } from '@woodland/contracts';
 import data from '../../../maps/starter-glade.v1.json' with { type: 'json' };
+import thinData from '../../../maps/starter-glade_thin.v1.json' with { type: 'json' };
 
 const key = (x: number, y: number) => `${x},${y}`;
 function requireMap(condition: unknown, message: string): asserts condition {
@@ -86,8 +87,8 @@ export function validateMap(value: unknown): GameMap {
   requireMap(
     Array.isArray(source.buildZones) &&
       source.buildZones.length >= 1 &&
-      source.buildZones.length <= 8,
-    'buildZones requires 1–8 zones',
+      source.buildZones.length <= 9,
+    'buildZones requires 1–9 zones',
   );
   const zoneCount = source.buildZones.length;
   const owned = new Set<string>();
@@ -209,7 +210,13 @@ export function zoneAt(map: GameMap, x: number, y: number): number | null {
     map.buildZones.find((zone) => zone.tiles.some(([a, b]) => a === x && b === y))?.seatId ?? null
   );
 }
-export function canPlaceTower(map: GameMap, towers: Tower[], seatId: number, x: number, y: number) {
+export function canPlaceTower(
+  map: GameMap,
+  towers: ReadonlyArray<Pick<Tower, 'x' | 'y'>>,
+  seatId: number,
+  x: number,
+  y: number,
+) {
   const reject = (code: string, message: string) => ({ ok: false, code, message });
   if (!Number.isInteger(x) || !Number.isInteger(y))
     return reject('invalid-coordinate', 'Choose a whole grid cell.');
@@ -272,4 +279,32 @@ export function findRoute(map: GameMap, blocked = new Set<string>()): Tile[] {
   const goal = map.goals.find((g) => g.id === spawn?.goalId);
   return spawn && goal ? routeBetween(map, spawn.tile, goal.tile, blocked) : [];
 }
-export const starterMap = validateMap(data);
+export const DEFAULT_MAP_ID = 'starter-glade';
+const mapCatalog = [validateMap(data), validateMap(thinData)];
+
+/** Resolve only shipped maps; each room receives its own mutable copy. */
+export function getMap(mapId: unknown = undefined): GameMap {
+  const id = mapId === undefined ? DEFAULT_MAP_ID : mapId;
+  const map = mapCatalog.find((entry) => entry.id === id);
+  if (!map) throw new Error('Unknown map. Choose an available camp map.');
+  return structuredClone(map);
+}
+
+/** Metadata is detached too, so callers cannot mutate the registry. */
+export function getMapSummaries() {
+  return mapCatalog.map(({ id, name, width, height, supportedPlayerCounts }) => ({
+    id,
+    name,
+    width,
+    height,
+    supportedPlayerCounts: [...supportedPlayerCounts],
+  }));
+}
+
+export const starterMap = getMap();
+export {
+  GameSimulation,
+  DEFAULT_WAVES,
+  type SimulationOptions,
+  type WaveDefinition,
+} from './game.ts';

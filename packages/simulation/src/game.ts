@@ -1,0 +1,1143 @@
+import {
+  SIMULATION_STEP,
+  STARTING_GOLD,
+  DEFAULT_KILL_BOUNTY,
+  STARTING_LIVES,
+  TOWER_DEFINITIONS,
+  isTowerType,
+  TOWER_HEALTH,
+  TOWER_RANGE,
+  CARD_DEFINITIONS,
+  ITEM_DEFINITIONS,
+  VARIANT_DEFINITIONS,
+  INTERMISSION_TICKS,
+  RARITY_DEFINITIONS,
+  type CardRarity,
+  type GroundEffect,
+  type CardId,
+  type ItemId,
+  type VariantId,
+  type StatBonuses,
+  type UpgradeScope,
+  type RewardChoice,
+  type SeatProgression,
+  type CombatEvent,
+  type Enemy,
+  type GameMap,
+  type GameplayState,
+  type MatchPhase,
+  type Tower,
+  type TowerType,
+  type TowerStats,
+} from '@woodland/contracts';
+import { canPlaceTower, starterMap, validateMap } from './index.ts';
+import { Navigation } from './navigation.ts';
+
+export interface WaveDefinition {
+  count: number;
+  health: number;
+  speed: number;
+  spawnInterval: number;
+  reward: number;
+  /** Gold per defeated creature, credited to the final-hit tower's seat. */
+  bounty?: number;
+  boss?: { health: number; speed: number; bounty: number; leakDamage?: number };
+}
+export interface SimulationOptions {
+  startingLives?: number;
+  startingGold?: number;
+  waves?: WaveDefinition[];
+  towerDamage?: number;
+  towerRange?: number;
+  towerInterval?: number;
+  towerHealth?: number;
+  enemyDamage?: number;
+  enemyAttackInterval?: number;
+  seed?: number;
+}
+type Outcome = { ok: boolean; code: string; message: string };
+type BuiltTower = Omit<Tower, 'stats'>;
+interface LiveEnemy extends Omit<Enemy, 'speedMultiplier' | 'slowSourceId'> {
+  speed: number;
+  progress: number;
+  attackCooldown: number;
+  bounty: number;
+  leakDamage: number;
+  burnSource: { seatId: number; towerId: string } | null;
+  freezeImmuneTicks: number;
+}
+export const DEFAULT_WAVES: WaveDefinition[] = [
+  { count: 6, health: 22, speed: 4.5, spawnInterval: 0.65, reward: 20 },
+  { count: 9, health: 30, speed: 4.8, spawnInterval: 0.6, reward: 20 },
+  { count: 12, health: 40, speed: 5.1, spawnInterval: 0.55, reward: 20 },
+  { count: 12, health: 50, speed: 5.25, spawnInterval: 0.5, reward: 20 },
+  {
+    count: 8,
+    health: 45,
+    speed: 5.1,
+    spawnInterval: 0.55,
+    reward: 20,
+    boss: { health: 300, speed: 2.25, bounty: 20, leakDamage: 3 },
+  },
+  { count: 16, health: 60, speed: 5.4, spawnInterval: 0.5, reward: 20 },
+  { count: 18, health: 70, speed: 5.4, spawnInterval: 0.5, reward: 20 },
+  { count: 20, health: 80, speed: 5.5, spawnInterval: 0.45, reward: 20 },
+  { count: 22, health: 90, speed: 5.5, spawnInterval: 0.45, reward: 20 },
+  {
+    count: 16,
+    health: 85,
+    speed: 5.4,
+    spawnInterval: 0.5,
+    reward: 20,
+    boss: { health: 650, speed: 2.4, bounty: 35, leakDamage: 3 },
+  },
+  { count: 24, health: 100, speed: 5.6, spawnInterval: 0.4, reward: 20 },
+];
+
+/** Pure fixed-step game rules. No transport, wall clock, or renderer dependencies. */
+export class GameSimulation {
+  readonly map: GameMap;
+  private count: 1 | 2;
+  private options: Required<SimulationOptions>;
+  private towers: BuiltTower[] = [];
+  private enemies: LiveEnemy[] = [];
+  private gold: number[] = [];
+  private cooldowns = new Map<string, number>();
+  private navigation: Navigation | null = null;
+  private events: CombatEvent[] = [];
+  private eventId = 0;
+  private entityId = 0;
+  private matchId = 1;
+  private tick = 0;
+  private currentPhase: MatchPhase = 'lobby';
+  private lives = STARTING_LIVES;
+  private wave = 0;
+  private remaining = 0;
+  private spawnClock = 0;
+  private kills = 0;
+  private leaks = 0;
+  private simulationError: string | null = null;
+  private progression: SeatProgression[] = [];
+  private intermissionTicks = 0;
+  private runSeed = 0;
+  private groundEffects: (GroundEffect & { towerId: string })[] = [];
+  private burst = new Map<string, { remaining: number; ticks: number }>();
+  private bountyCarry: number[] = [];
+
+  constructor(
+    map: GameMap = starterMap,
+    activeSeatCount: 1 | 2 = 1,
+    options: SimulationOptions = {},
+  ) {
+    this.map = validateMap(map);
+    if (this.map.spawns.length !== 1 || this.map.goals.length !== 1)
+      throw new Error('This game version requires one spawn and one goal.');
+    if (!this.map.supportedPlayerCounts.includes(activeSeatCount))
+      throw new Error('Unsupported active seat count.');
+    this.count = activeSeatCount;
+    this.options = {
+      startingLives: STARTING_LIVES,
+      startingGold: STARTING_GOLD,
+      waves: structuredClone(DEFAULT_WAVES),
+      towerDamage: 8,
+      towerRange: TOWER_RANGE,
+      towerInterval: 0.65,
+      towerHealth: TOWER_HEALTH,
+      enemyDamage: 50,
+      enemyAttackInterval: 0.5,
+      seed: 16381,
+      ...structuredClone(options),
+    };
+    for (const [key, value] of Object.entries(this.options))
+      if (
+        key !== 'waves' &&
+        key !== 'seed' &&
+        !(typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100_000)
+      )
+        throw new Error(`Invalid simulation option: ${key}`);
+    if (
+      this.options.startingLives < 1 ||
+      !Number.isInteger(this.options.startingLives) ||
+      !Number.isInteger(this.options.startingGold) ||
+      this.options.towerInterval < SIMULATION_STEP ||
+      this.options.enemyAttackInterval < SIMULATION_STEP ||
+      this.options.towerHealth <= 0
+    )
+      throw new Error('Invalid simulation timing or initial resources.');
+    if (
+      !Number.isSafeInteger(this.options.seed) ||
+      this.options.seed < 0 ||
+      this.options.seed > 0xffffffff
+    )
+      throw new Error('Invalid run seed.');
+    if (
+      !Array.isArray(this.options.waves) ||
+      this.options.waves.length < 1 ||
+      this.options.waves.length > 20
+    )
+      throw new Error('Invalid wave list.');
+    for (const w of this.options.waves)
+      if (
+        !Number.isInteger(w.count) ||
+        w.count < 1 ||
+        w.count > 200 ||
+        !Number.isFinite(w.health) ||
+        w.health <= 0 ||
+        !Number.isFinite(w.speed) ||
+        w.speed <= 0 ||
+        w.speed > 20 ||
+        !Number.isFinite(w.spawnInterval) ||
+        w.spawnInterval < SIMULATION_STEP ||
+        !Number.isInteger(w.reward) ||
+        w.reward < 0 ||
+        w.reward > 1000 ||
+        (w.bounty !== undefined &&
+          (!Number.isInteger(w.bounty) || w.bounty < 0 || w.bounty > 1000)) ||
+        (w.boss !== undefined &&
+          (!Number.isFinite(w.boss.health) ||
+            w.boss.health <= 0 ||
+            !Number.isFinite(w.boss.speed) ||
+            w.boss.speed <= 0 ||
+            w.boss.speed > 20 ||
+            !Number.isInteger(w.boss.bounty) ||
+            w.boss.bounty < 0 ||
+            w.boss.bounty > 1000 ||
+            (w.boss.leakDamage !== undefined &&
+              (!Number.isInteger(w.boss.leakDamage) ||
+                w.boss.leakDamage < 1 ||
+                w.boss.leakDamage > 100))))
+      )
+        throw new Error('Invalid wave definition.');
+    this.initialize();
+  }
+  get phase() {
+    return this.currentPhase;
+  }
+  get activeSeatCount() {
+    return this.count;
+  }
+  goldFor(seatId: number) {
+    return this.gold[seatId] ?? 0;
+  }
+  private ok(message: string): Outcome {
+    return { ok: true, code: 'OK', message };
+  }
+  private fail(code: string, message: string): Outcome {
+    return { ok: false, code, message };
+  }
+  private initialize() {
+    this.towers = [];
+    this.groundEffects = [];
+    this.burst.clear();
+    this.bountyCarry = this.map.buildZones.map(() => 0);
+    this.enemies = [];
+    this.gold = this.map.buildZones.map(() => this.options.startingGold);
+    this.cooldowns.clear();
+    this.navigation = null;
+    this.events = [];
+    this.eventId = 0;
+    this.entityId = 0;
+    this.tick = 0;
+    this.currentPhase = 'lobby';
+    this.lives = this.options.startingLives;
+    this.wave = 0;
+    this.remaining = 0;
+    this.spawnClock = 0;
+    this.kills = 0;
+    this.leaks = 0;
+    this.simulationError = null;
+    this.intermissionTicks = 0;
+    this.runSeed = (this.options.seed + Math.imul(this.matchId - 1, 0x9e3779b9)) >>> 0;
+    this.progression = this.map.buildZones.map(({ seatId }) => ({
+      seatId,
+      cards: {},
+      builtTypes: [],
+      paths: {},
+      offer: null,
+      storage: [],
+      lastReward: null,
+    }));
+  }
+  setCapacity(count: 1 | 2): Outcome {
+    if (this.phase !== 'lobby')
+      return this.fail('MATCH_STARTED', 'Active seats are fixed until the next match.');
+    if (!this.map.supportedPlayerCounts.includes(count))
+      return this.fail('INVALID_CAPACITY', 'That capacity is not supported.');
+    if (this.towers.some((t) => t.seatId >= count))
+      return this.fail('SEAT_IN_USE', 'Clear the upstream defenses first.');
+    this.count = count;
+    return this.ok('Room capacity updated.');
+  }
+  startMatch(): Outcome {
+    if (this.phase !== 'lobby') return this.fail('INVALID_PHASE', 'The match has already started.');
+    this.currentPhase = 'betweenWaves';
+    return this.ok('Defend the village. Start wave 1 when ready.');
+  }
+  startWave(): Outcome {
+    if (this.wave > 0)
+      return this.fail(
+        'AUTO_WAVES',
+        'Later waves start automatically after the ten-second intermission.',
+      );
+    if (this.phase !== 'betweenWaves' || this.simulationError)
+      return this.fail('INVALID_PHASE', 'Finish the current wave before starting another.');
+    this.beginWave();
+    return this.ok(`Wave ${this.wave} is on its way.`);
+  }
+  private beginWave() {
+    this.wave++;
+    const definition = this.options.waves[this.wave - 1];
+    this.remaining = definition.count + (definition.boss ? 1 : 0);
+    this.spawnClock = 0;
+    this.currentPhase = 'wave';
+    this.intermissionTicks = 0;
+  }
+  reset(): Outcome {
+    if (this.phase !== 'victory' && this.phase !== 'defeat')
+      return this.fail('INVALID_PHASE', 'Finish this match before starting a rematch.');
+    this.matchId++;
+    this.initialize();
+    return this.ok('A new match is ready. Seats are unchanged.');
+  }
+  placeTower(seatId: number, x: number, y: number, towerType: TowerType = 'watchtower'): Outcome {
+    if (!isTowerType(towerType)) return this.fail('INVALID_TOWER_TYPE', 'Unknown tower type.');
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before building.');
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    const valid = canPlaceTower(this.map, this.towers, seatId, x, y);
+    if (!valid.ok) return valid;
+    if (this.enemies.some((e) => (e.fromX === x && e.fromY === y) || (e.toX === x && e.toY === y)))
+      return this.fail('ENEMY_OCCUPIED', 'An enemy is crossing that cell.');
+    const cost = TOWER_DEFINITIONS[towerType].cost;
+    if (this.gold[seatId] < cost) return this.fail('INSUFFICIENT_GOLD', 'Not enough gold.');
+    this.gold[seatId] -= cost;
+    this.towers.push({
+      id: `tower-${this.matchId}-${++this.entityId}`,
+      seatId,
+      type: towerType,
+      x,
+      y,
+      health: this.options.towerHealth,
+      item: null,
+      itemInstanceId: null,
+      variant: this.progression[seatId].paths[towerType] ?? null,
+    });
+    if (!this.progression[seatId].builtTypes.includes(towerType))
+      this.progression[seatId].builtTypes.push(towerType);
+    const built = this.towers[this.towers.length - 1];
+    built.health = this.baseStats(built).maxHealth;
+    this.navigation = null;
+    return this.ok('Tower placed.');
+  }
+  sellTower(seatId: number, id: string): Outcome {
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before selling.');
+    const index = this.towers.findIndex((t) => t.id === id);
+    if (index < 0) return this.fail('TOWER_NOT_FOUND', 'That tower does not exist.');
+    if (this.towers[index].seatId !== seatId)
+      return this.fail('NOT_YOUR_TOWER', 'You can only sell your seat’s towers.');
+    const refund = Math.floor(TOWER_DEFINITIONS[this.towers[index].type].cost * 0.75);
+    this.removeTower(this.towers[index], false);
+    this.gold[seatId] += refund;
+    return this.ok(`Tower sold for ${refund} gold.`);
+  }
+  private removeTower(tower: BuiltTower, destroyed: boolean) {
+    const index = this.towers.indexOf(tower);
+    if (index < 0) return;
+    if (!destroyed && tower.item && tower.itemInstanceId)
+      this.progression[tower.seatId].storage.push({ id: tower.itemInstanceId, itemId: tower.item });
+    this.towers.splice(index, 1);
+    this.cooldowns.delete(tower.id);
+    this.burst.delete(tower.id);
+    this.navigation = null;
+    if (destroyed) this.event('destroy', tower.x, tower.y);
+    this.refreshOffer(this.progression[tower.seatId]);
+  }
+  private event(
+    kind: CombatEvent['kind'],
+    x: number,
+    y: number,
+    toX = x,
+    toY = y,
+    radius?: number,
+  ) {
+    this.events.push({
+      id: ++this.eventId,
+      tick: this.tick,
+      kind,
+      x,
+      y,
+      toX,
+      toY,
+      ...(radius === undefined ? {} : { radius }),
+    });
+    if (this.events.length > 48) this.events.shift();
+  }
+  private nav() {
+    return (this.navigation ??= new Navigation(this.map, this.towers));
+  }
+
+  private matches(scope: UpgradeScope, type: TowerType) {
+    if (type === 'wall') return false;
+    return (
+      scope === 'all' ||
+      scope === type ||
+      (scope === 'attack' && TOWER_DEFINITIONS[type].role === 'attack')
+    );
+  }
+  private bonuses(tower: BuiltTower): Required<StatBonuses> {
+    const result = {
+      damage: 0,
+      attackRate: 0,
+      range: 0,
+      slow: 0,
+      aura: 0,
+      splash: 0,
+      instantGold: 0,
+      killGold: 0,
+      killGoldPercent: 0,
+      waveGold: 0,
+      lives: 0,
+    };
+    const add = (bonuses: StatBonuses, count = 1) => {
+      for (const key of Object.keys(bonuses) as (keyof StatBonuses)[])
+        result[key] += bonuses[key]! * count;
+    };
+    const progression = this.progression[tower.seatId];
+    for (const [id, rank] of Object.entries(progression.cards)) {
+      const card = CARD_DEFINITIONS[id as CardId];
+      if (this.matches(card.scope, tower.type)) add(card.bonuses, rank);
+    }
+    const path = progression.paths[tower.type];
+    if (path) add(VARIANT_DEFINITIONS[path].bonuses);
+    if (tower.item) add(ITEM_DEFINITIONS[tower.item].bonuses);
+    return result;
+  }
+  private baseStats(tower: BuiltTower): TowerStats {
+    const definition = TOWER_DEFINITIONS[tower.type];
+    const bonuses = this.bonuses(tower);
+    const baseAttackInterval =
+      tower.type === 'watchtower' ? this.options.towerInterval : definition.attackInterval;
+    const attackRateBonus = Math.min(3, bonuses.attackRate);
+    return {
+      auraDamagePercent: tower.variant === 'far-song' ? 0.2 : 0,
+      auraIncomePercent:
+        tower.variant === 'storm-song'
+          ? Math.min(0.2, this.towers.filter((t) => t.seatId === tower.seatId).length * 0.01)
+          : 0,
+      damageAuraSourceId: null,
+      incomeAuraSourceId: null,
+      maxHealth: this.options.towerHealth,
+      healthRegen: 0,
+      damage:
+        (tower.type === 'watchtower' ? this.options.towerDamage : definition.damage) *
+        Math.min(5, 1 + bonuses.damage),
+      range: Math.min(
+        Math.max(8, tower.type === 'watchtower' ? this.options.towerRange : 8),
+        (tower.type === 'watchtower' ? this.options.towerRange : definition.range) + bonuses.range,
+      ),
+      baseAttackInterval,
+      attackInterval: baseAttackInterval
+        ? Math.max(SIMULATION_STEP, baseAttackInterval / (1 + attackRateBonus))
+        : 0,
+      attackRateBonus,
+      auraSourceId: null,
+      splashRadius: Math.min(3, definition.splashRadius + bonuses.splash),
+      slowPercent: Math.min(0.5, definition.slowPercent + bonuses.slow),
+      auraPercent: Math.min(1, definition.auraPercent + bonuses.aura),
+    };
+  }
+  private stats(tower: BuiltTower): TowerStats {
+    const stats = this.baseStats(tower);
+    if (TOWER_DEFINITIONS[tower.type].role !== 'attack') return stats;
+    let strongest = 0,
+      damage = 0,
+      income = 0;
+    for (const source of this.towers) {
+      if (source.type !== 'wind-chime' || source.seatId !== tower.seatId) continue;
+      const aura = this.baseStats(source);
+      if (Math.hypot(source.x - tower.x, source.y - tower.y) > aura.range) continue;
+      if (aura.auraDamagePercent > damage) {
+        damage = aura.auraDamagePercent;
+        stats.damageAuraSourceId = source.id;
+      }
+      if (aura.auraIncomePercent > income) {
+        income = aura.auraIncomePercent;
+        stats.incomeAuraSourceId = source.id;
+      }
+      if (aura.auraPercent > strongest) {
+        strongest = aura.auraPercent;
+        stats.auraSourceId = source.id;
+      }
+    }
+    stats.damage = Math.min(
+      (tower.type === 'watchtower'
+        ? this.options.towerDamage
+        : TOWER_DEFINITIONS[tower.type].damage) * 5,
+      stats.damage * (1 + damage),
+    );
+    stats.auraIncomePercent = income;
+    stats.auraDamagePercent = damage;
+    stats.attackRateBonus = Math.min(3, stats.attackRateBonus + strongest);
+    stats.attackInterval = Math.max(
+      SIMULATION_STEP,
+      stats.baseAttackInterval / (1 + stats.attackRateBonus),
+    );
+    return stats;
+  }
+  private slow(enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks'>) {
+    let strength = 0,
+      slowSourceId: string | null = null;
+    for (const tower of this.towers) {
+      if (tower.type !== 'dew-bell') continue;
+      const stats = this.baseStats(tower);
+      if (
+        Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= stats.range &&
+        stats.slowPercent > strength
+      ) {
+        strength = stats.slowPercent;
+        slowSourceId = tower.id;
+      }
+    }
+    if (enemy.chillTicks > 0) strength = Math.max(strength, 0.35);
+    return {
+      speedMultiplier: enemy.freezeTicks > 0 ? 0 : Math.max(0.5, 1 - strength),
+      slowSourceId,
+    };
+  }
+  private equip(tower: BuiltTower, item: ItemId, instanceId: string) {
+    tower.item = item;
+    tower.itemInstanceId = instanceId;
+  }
+
+  equipItem(seatId: number, instanceId: string, towerId: string): Outcome {
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before equipping items.');
+    const seat = this.progression[seatId];
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count || !seat)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    const index = seat.storage.findIndex((item) => item.id === instanceId);
+    if (index < 0) return this.fail('ITEM_NOT_FOUND', 'That item is not in your seat storage.');
+    const item = seat.storage[index];
+    const tower = this.towers.find((tower) => tower.id === towerId);
+    if (
+      !tower ||
+      tower.seatId !== seatId ||
+      tower.item ||
+      !this.matches(ITEM_DEFINITIONS[item.itemId].scope, tower.type)
+    )
+      return this.fail(
+        'INVALID_TARGET',
+        'Choose one of your eligible towers with an empty item slot.',
+      );
+    seat.storage.splice(index, 1);
+    this.equip(tower, item.itemId, item.id);
+    return this.ok(`${ITEM_DEFINITIONS[item.itemId].name} equipped.`);
+  }
+  private ownsScope(seatId: number, scope: UpgradeScope) {
+    return (
+      scope === 'all' ||
+      this.towers.some((tower) => tower.seatId === seatId && this.matches(scope, tower.type))
+    );
+  }
+  private cardEligible(seat: SeatProgression, id: CardId) {
+    const definition = CARD_DEFINITIONS[id];
+    if (!this.ownsScope(seat.seatId, definition.scope)) return false;
+    const ranks = Object.entries(seat.cards)
+      .filter(([card]) => CARD_DEFINITIONS[card as CardId].baseId === definition.baseId)
+      .reduce((sum, [, rank]) => sum + (rank ?? 0), 0);
+    if (definition.maxRank !== undefined && ranks >= definition.maxRank) return false;
+    const matching = this.towers.filter(
+      (tower) => tower.seatId === seat.seatId && this.matches(definition.scope, tower.type),
+    );
+    const total = (key: keyof StatBonuses) =>
+      Object.entries(seat.cards).reduce(
+        (sum, [card, rank]) =>
+          sum + (CARD_DEFINITIONS[card as CardId].bonuses[key] ?? 0) * (rank ?? 0),
+        0,
+      );
+    if (definition.bonuses.slow)
+      return matching.some((tower) => this.baseStats(tower).slowPercent < 0.5 - 1e-9);
+    if (definition.bonuses.aura)
+      return matching.some((tower) => this.baseStats(tower).auraPercent < 1 - 1e-9);
+    if (definition.bonuses.attackRate)
+      return matching.some((tower) => this.baseStats(tower).attackRateBonus < 3 - 1e-9);
+    if (definition.bonuses.damage)
+      return matching.some((tower) => this.bonuses(tower).damage < 4 - 1e-9);
+    if (definition.bonuses.range)
+      return matching.length
+        ? matching.some((tower) => this.baseStats(tower).range < 8 - 1e-9)
+        : total('range') < 8 - 2.5 - 1e-9;
+    return true;
+  }
+  /** Completion income is seat-wide; only live equipped wave-income items contribute. */
+  private income(seatId: number, key: 'waveGold') {
+    let total = 0;
+    for (const [id, rank] of Object.entries(this.progression[seatId].cards))
+      total += (CARD_DEFINITIONS[id as CardId].bonuses[key] ?? 0) * (rank ?? 0);
+    for (const tower of this.towers)
+      if (tower.seatId === seatId && tower.item)
+        total += (ITEM_DEFINITIONS[tower.item].bonuses as StatBonuses)[key] ?? 0;
+    return total;
+  }
+
+  private variantEligible(seat: SeatProgression, id: VariantId) {
+    const definition = VARIANT_DEFINITIONS[id];
+    return (
+      this.ownsScope(seat.seatId, definition.scope) &&
+      !seat.paths[definition.scope] &&
+      (definition.requires ?? []).every((required) =>
+        Object.values(seat.paths).includes(required),
+      ) &&
+      (definition.requiresBuilt ?? []).every((type) => seat.builtTypes.includes(type))
+    );
+  }
+  private randomFor(seatId: number, wave: number, salt = 0) {
+    let state =
+      (this.runSeed ^ Math.imul(seatId + 1, 0x85ebca6b) ^ Math.imul(wave, 0xc2b2ae35) ^ salt) >>> 0;
+    return () => {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+      return state / 4294967296;
+    };
+  }
+  private shuffle<T>(values: T[], random: () => number) {
+    for (let i = values.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [values[i], values[j]] = [values[j], values[i]];
+    }
+    return values;
+  }
+  private choiceEligible(seat: SeatProgression, choice: RewardChoice) {
+    return choice.kind === 'card'
+      ? this.cardEligible(seat, choice.cardId)
+      : choice.kind === 'variant'
+        ? this.variantEligible(seat, choice.variantId)
+        : this.ownsScope(seat.seatId, ITEM_DEFINITIONS[choice.itemId].scope);
+  }
+  private rewardPool(seat: SeatProgression, boss: boolean): RewardChoice[] {
+    return boss
+      ? [
+          ...(Object.keys(ITEM_DEFINITIONS) as ItemId[]).map((itemId) => ({
+            id: itemId,
+            kind: 'item' as const,
+            itemId,
+          })),
+          ...(Object.keys(VARIANT_DEFINITIONS) as VariantId[]).map((variantId) => ({
+            id: variantId,
+            kind: 'variant' as const,
+            variantId,
+          })),
+        ].filter((choice) => this.choiceEligible(seat, choice))
+      : (Object.keys(CARD_DEFINITIONS) as CardId[])
+          .filter((id) => CARD_DEFINITIONS[id].rarity === 'common')
+          .map((cardId) => ({ id: cardId, kind: 'card' as const, cardId }))
+          .filter((choice) => this.choiceEligible(seat, choice));
+  }
+  private withRarity(choice: RewardChoice, random: () => number): RewardChoice {
+    if (choice.kind !== 'card' || CARD_DEFINITIONS[choice.cardId].rarity === 'legendary')
+      return choice;
+    let roll = random() * 100;
+    let rarity: CardRarity = 'common';
+    for (const [tier, definition] of Object.entries(RARITY_DEFINITIONS) as [
+      CardRarity,
+      { weight: number },
+    ][]) {
+      roll -= definition.weight;
+      if (roll < 0) {
+        rarity = tier;
+        break;
+      }
+    }
+    const baseId = CARD_DEFINITIONS[choice.cardId].baseId;
+    const cardId = (rarity === 'common' ? baseId : `${baseId}-${rarity}`) as CardId;
+    return { id: cardId, kind: 'card', cardId };
+  }
+  private sameEffect(a: RewardChoice, b: RewardChoice) {
+    return a.kind === 'card' && b.kind === 'card'
+      ? CARD_DEFINITIONS[a.cardId].baseId === CARD_DEFINITIONS[b.cardId].baseId
+      : a.id === b.id;
+  }
+  private refreshOffer(seat: SeatProgression) {
+    const offer = seat.offer;
+    if (!offer) return;
+    const retained = offer.choices.filter((choice) => this.choiceEligible(seat, choice));
+    if (retained.length === offer.choices.length) return;
+    const random = this.randomFor(seat.seatId, offer.wave, 0x71a4);
+    const pool = this.shuffle(
+      this.rewardPool(seat, offer.kind === 'boss').filter(
+        (choice) => !retained.some((old) => this.sameEffect(old, choice)),
+      ),
+      random,
+    );
+    if (offer.kind === 'boss' && !retained.some((choice) => choice.kind === 'item')) {
+      const item = pool.findIndex((choice) => choice.kind === 'item');
+      if (item >= 0 && retained.length < 3) retained.push(pool.splice(item, 1)[0]);
+    }
+    if (offer.kind === 'boss' && !retained.some((choice) => choice.kind === 'variant')) {
+      const variant = pool.findIndex((choice) => choice.kind === 'variant');
+      if (variant >= 0 && retained.length < 3) retained.push(pool.splice(variant, 1)[0]);
+    }
+    offer.choices = [
+      ...retained,
+      ...pool.slice(0, 3 - retained.length).map((choice) => this.withRarity(choice, random)),
+    ];
+  }
+  private dealRewards() {
+    for (const seat of this.progression.slice(0, this.count)) {
+      const boss = Boolean(this.options.waves[this.wave - 1].boss);
+      const random = this.randomFor(seat.seatId, this.wave);
+      const pool = this.shuffle(this.rewardPool(seat, boss), random);
+      let choices: RewardChoice[];
+      if (boss) {
+        const item = pool.find((choice) => choice.kind === 'item')!;
+        const variant = pool.find((choice) => choice.kind === 'variant');
+        const required = variant ? [item, variant] : [item];
+        choices = [
+          ...required,
+          ...pool
+            .filter((choice) => !required.some((old) => old.id === choice.id))
+            .slice(0, 3 - required.length),
+        ];
+      } else {
+        const generic = pool.find(
+          (choice) => choice.kind === 'card' && CARD_DEFINITIONS[choice.cardId].scope === 'all',
+        )!;
+        choices = [generic, ...pool.filter((choice) => choice !== generic).slice(0, 2)];
+      }
+      // Independent, very rare per-draft roll; never produces other legendary cards.
+      if (
+        !boss &&
+        this.cardEligible(seat, 'bounty-purse-legendary') &&
+        this.randomFor(seat.seatId, this.wave, 0x1e6e9d)() < 0.001
+      )
+        choices[choices.length - 1] = {
+          id: 'bounty-purse-legendary',
+          kind: 'card',
+          cardId: 'bounty-purse-legendary',
+        };
+      seat.offer = {
+        id: `offer-${this.matchId}-${this.wave}-${seat.seatId}`,
+        wave: this.wave,
+        expiresAfterWave: this.wave + 1,
+        kind: boss ? 'boss' : 'cards',
+        choices: this.shuffle(
+          choices.map((choice) => this.withRarity(choice, random)),
+          random,
+        ),
+      };
+    }
+  }
+  private resolveRewards(force = false) {
+    for (const seat of this.progression.slice(0, this.count)) {
+      this.refreshOffer(seat);
+      const offer = seat.offer;
+      if (!offer || (!force && this.wave < offer.expiresAfterWave)) continue;
+      const choices = offer.choices.filter((choice) => this.choiceEligible(seat, choice));
+      const random = this.randomFor(seat.seatId, offer.wave, 0x6d2b79f5);
+      const choice = choices[Math.floor(random() * choices.length)];
+      if (choice) this.selectReward(seat.seatId, offer.id, choice.id, undefined, true);
+      else seat.offer = null;
+    }
+  }
+  chooseReward(seatId: number, offerId: string, choiceId: string, towerId?: string): Outcome {
+    return this.selectReward(seatId, offerId, choiceId, towerId, false);
+  }
+  private selectReward(
+    seatId: number,
+    offerId: string,
+    choiceId: string,
+    towerId: string | undefined,
+    automatic: boolean,
+  ): Outcome {
+    if (
+      (!automatic && this.phase !== 'betweenWaves' && this.phase !== 'wave') ||
+      this.simulationError
+    )
+      return this.fail('INVALID_PHASE', 'Rewards can be chosen until the following wave ends.');
+    const seat = this.progression[seatId];
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count || !seat)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!seat.offer || seat.offer.id !== offerId)
+      return this.fail('STALE_OFFER', 'That reward offer has expired or was already chosen.');
+    if (this.wave > seat.offer.expiresAfterWave)
+      return this.fail('STALE_OFFER', 'That reward offer has expired.');
+    const choice = seat.offer.choices.find((choice) => choice.id === choiceId);
+    if (!choice) return this.fail('INVALID_CHOICE', 'Choose one of the offered rewards.');
+    if (towerId !== undefined && choice.kind !== 'item')
+      return this.fail('INVALID_TARGET', 'Only items have a tower target.');
+    let name: string;
+    if (choice.kind === 'card') {
+      if (!this.cardEligible(seat, choice.cardId))
+        return this.fail('INVALID_CHOICE', 'That card is no longer eligible.');
+      seat.cards[choice.cardId] = (seat.cards[choice.cardId] ?? 0) + 1;
+      if (this.currentPhase !== 'defeat')
+        this.lives += CARD_DEFINITIONS[choice.cardId].bonuses.lives ?? 0;
+      this.gold[seatId] += CARD_DEFINITIONS[choice.cardId].bonuses.instantGold ?? 0;
+      name = CARD_DEFINITIONS[choice.cardId].name;
+    } else if (choice.kind === 'variant') {
+      if (!this.variantEligible(seat, choice.variantId))
+        return this.fail('INVALID_CHOICE', 'That tower path is locked or missing a prerequisite.');
+      const definition = VARIANT_DEFINITIONS[choice.variantId];
+      seat.paths[definition.scope] = choice.variantId;
+      for (const tower of this.towers)
+        if (tower.seatId === seatId && tower.type === definition.scope)
+          tower.variant = choice.variantId;
+      name = definition.name;
+    } else {
+      const definition = ITEM_DEFINITIONS[choice.itemId];
+      if (!this.ownsScope(seatId, definition.scope))
+        return this.fail('INVALID_CHOICE', 'That item is no longer eligible.');
+      const eligible = (tower: BuiltTower) =>
+        tower.seatId === seatId && !tower.item && this.matches(definition.scope, tower.type);
+      const target =
+        towerId === undefined ? undefined : this.towers.find((tower) => tower.id === towerId);
+      if (towerId !== undefined && (!target || !eligible(target)))
+        return this.fail(
+          'INVALID_TARGET',
+          'Choose one of your eligible towers with an empty item slot.',
+        );
+      const instanceId = `item-${this.matchId}-${++this.entityId}`;
+      if (target) this.equip(target, choice.itemId, instanceId);
+      else seat.storage.push({ id: instanceId, itemId: choice.itemId });
+      name = definition.name;
+    }
+    seat.offer = null;
+    seat.lastReward = { name, automatic };
+    return this.ok(`${name} selected.`);
+  }
+
+  /** All damage routes share final-hit accounting, including orphaned lingering effects. */
+  private damage(enemy: LiveEnemy, amount: number, seatId: number, towerId: string) {
+    if (enemy.health <= 0 || amount <= 0) return;
+    enemy.health -= amount;
+    if (enemy.health > 1e-9) return;
+    enemy.health = 0;
+    this.kills++;
+    const source = this.towers.find((t) => t.id === towerId && t.seatId === seatId);
+    const percent =
+      Object.entries(this.progression[seatId].cards).reduce(
+        (sum, [id, rank]) =>
+          sum + (CARD_DEFINITIONS[id as CardId].bonuses.killGoldPercent ?? 0) * (rank ?? 0),
+        0,
+      ) + (source ? this.stats(source).auraIncomePercent : 0);
+    this.bountyCarry[seatId] += Math.round(enemy.bounty * percent * 100);
+    const extra = Math.floor(this.bountyCarry[seatId] / 100);
+    this.bountyCarry[seatId] %= 100;
+    const item = source?.item ? (ITEM_DEFINITIONS[source.item].bonuses as StatBonuses) : undefined;
+    this.gold[seatId] += enemy.bounty + extra + (item?.killGold ?? 0);
+    this.event('kill', enemy.x, enemy.y);
+  }
+  private stepAbilities() {
+    for (const enemy of this.enemies) {
+      enemy.freezeTicks = Math.max(0, enemy.freezeTicks - 1);
+      enemy.chillTicks = Math.max(0, enemy.chillTicks - 1);
+      enemy.freezeImmuneTicks = Math.max(0, enemy.freezeImmuneTicks - 1);
+      if (enemy.burnTicks > 0) {
+        enemy.burnTicks--;
+        if (enemy.burnSource)
+          this.damage(
+            enemy,
+            4 * SIMULATION_STEP,
+            enemy.burnSource.seatId,
+            enemy.burnSource.towerId,
+          );
+      }
+      let fire: { dps: number; seatId: number; towerId: string } | null = null;
+      for (const patch of this.groundEffects)
+        if (
+          Math.hypot(enemy.x - patch.x, enemy.y - patch.y) <= patch.radius &&
+          (!fire || fire.dps < 5)
+        )
+          fire = { dps: 5, seatId: patch.seatId, towerId: patch.towerId };
+      let bell: { dps: number; seatId: number; towerId: string } | null = null;
+      for (const tower of this.towers) {
+        if (tower.type !== 'dew-bell' || !tower.variant) continue;
+        if (Math.hypot(enemy.x - tower.x, enemy.y - tower.y) > this.baseStats(tower).range)
+          continue;
+        if (tower.variant === 'wide-dew' && !bell)
+          bell = { dps: 6, seatId: tower.seatId, towerId: tower.id };
+        if (tower.variant === 'deep-dew' && this.tick % 20 === 0 && !enemy.freezeImmuneTicks) {
+          let salt = 0;
+          for (const ch of `${tower.id}:${enemy.id}`) salt = Math.imul(salt, 31) + ch.charCodeAt(0);
+          if (this.randomFor(tower.seatId, this.tick, salt)() < 0.25) {
+            enemy.freezeTicks = 10;
+            enemy.freezeImmuneTicks = 60;
+          }
+        }
+      }
+      if (fire) this.damage(enemy, fire.dps * SIMULATION_STEP, fire.seatId, fire.towerId);
+      if (bell) this.damage(enemy, bell.dps * SIMULATION_STEP, bell.seatId, bell.towerId);
+    }
+    for (const effect of this.groundEffects) effect.remainingTicks--;
+    this.groundEffects = this.groundEffects.filter((effect) => effect.remainingTicks > 0);
+  }
+
+  /** Exactly one 50 ms step; the room decides whether a controller is present. */
+  step(): boolean {
+    if (this.simulationError) return false;
+    if (this.phase === 'betweenWaves' && this.intermissionTicks > 0) {
+      this.tick++;
+      this.intermissionTicks--;
+      if (this.intermissionTicks === 0) this.beginWave();
+      return true;
+    }
+    if (this.phase !== 'wave') return false;
+    this.tick++;
+    const wave = this.options.waves[this.wave - 1];
+    this.spawnClock -= SIMULATION_STEP;
+    while (this.remaining > 0 && this.spawnClock <= 1e-9) {
+      const [x, y] = this.map.spawns[0].tile;
+      const boss = this.remaining === 1 ? wave.boss : undefined;
+      this.enemies.push({
+        kind: boss ? 'boss' : 'walker',
+        id: `enemy-${this.matchId}-${++this.entityId}`,
+        x,
+        y,
+        fromX: x,
+        fromY: y,
+        toX: null,
+        toY: null,
+        health: boss?.health ?? wave.health,
+        maxHealth: boss?.health ?? wave.health,
+        state: 'walking',
+        targetTowerId: null,
+        speed: boss?.speed ?? wave.speed,
+        bounty: boss?.bounty ?? wave.bounty ?? DEFAULT_KILL_BOUNTY,
+        leakDamage: boss?.leakDamage ?? 1,
+        progress: 0,
+        attackCooldown: 0,
+        burnTicks: 0,
+        freezeTicks: 0,
+        chillTicks: 0,
+        burnSource: null,
+        freezeImmuneTicks: 0,
+      });
+      this.remaining--;
+      this.spawnClock += wave.spawnInterval;
+    }
+    this.stepAbilities();
+    // Resolve tower fire before movement. Killed enemies cannot leak or breach.
+    for (const tower of this.towers) {
+      const stats = this.stats(tower);
+      if (!stats.attackInterval) continue;
+      // Fractional readiness preserves partial progress when an aura changes.
+      const readiness = Math.min(
+        1,
+        (this.cooldowns.get(tower.id) ?? 1) + SIMULATION_STEP / stats.attackInterval,
+      );
+      this.cooldowns.set(tower.id, readiness);
+      const burst = this.burst.get(tower.id);
+      if (burst) burst.ticks--;
+      const burstReady = burst && burst.ticks <= 0;
+      if (burst && !burstReady) continue;
+      if (!burstReady && readiness < 1 - 1e-9) continue;
+      let target: LiveEnemy | undefined,
+        best = stats.range ** 2 + 1e-9;
+      for (const enemy of this.enemies) {
+        if (enemy.health <= 0) continue;
+        const distance = (enemy.x - tower.x) ** 2 + (enemy.y - tower.y) ** 2;
+        if (distance < best || (distance === best && target && enemy.id < target.id)) {
+          best = distance;
+          target = enemy;
+        }
+      }
+      if (!target) continue;
+      if (burstReady) {
+        burst.remaining--;
+        burst.ticks = 2;
+        if (!burst.remaining) this.burst.delete(tower.id);
+      } else {
+        this.cooldowns.set(tower.id, 0);
+        if (tower.variant === 'swift-watch') this.burst.set(tower.id, { remaining: 2, ticks: 2 });
+      }
+      this.event('shot', tower.x, tower.y, target.x, target.y);
+      const victims = stats.splashRadius
+        ? this.enemies
+            .filter(
+              (enemy) =>
+                enemy.health > 0 &&
+                Math.hypot(enemy.x - target!.x, enemy.y - target!.y) <= stats.splashRadius,
+            )
+            .sort((a, b) =>
+              a === target
+                ? -1
+                : b === target
+                  ? 1
+                  : Math.hypot(a.x - target!.x, a.y - target!.y) -
+                      Math.hypot(b.x - target!.x, b.y - target!.y) || a.id.localeCompare(b.id),
+            )
+            .slice(0, TOWER_DEFINITIONS[tower.type].maxTargets)
+        : [target];
+      if (stats.splashRadius)
+        this.event('splash', target.x, target.y, target.x, target.y, stats.splashRadius);
+      if (tower.variant === 'scatter-stone') {
+        this.groundEffects.push({
+          id: `fire-${this.matchId}-${++this.entityId}`,
+          kind: 'fire',
+          seatId: tower.seatId,
+          towerId: tower.id,
+          x: target.x,
+          y: target.y,
+          radius: stats.splashRadius,
+          remainingTicks: 60,
+        });
+        // Bounded patches; overlaps apply strongest damage once per enemy.
+        if (this.groundEffects.length > 64) this.groundEffects.shift();
+      }
+      for (const victim of victims) {
+        this.damage(victim, stats.damage, tower.seatId, tower.id);
+        if (victim.health > 0 && tower.variant === 'long-watch') {
+          victim.burnTicks = 60;
+          victim.burnSource = { seatId: tower.seatId, towerId: tower.id };
+        }
+        if (victim.health > 0 && tower.variant === 'heavy-stone') victim.chillTicks = 40;
+      }
+    }
+    this.enemies = this.enemies.filter((e) => e.health > 0);
+    const goal = this.map.goals[0].tile;
+    const survivors: LiveEnemy[] = [];
+    for (const enemy of this.enemies) {
+      enemy.attackCooldown = Math.max(0, enemy.attackCooldown - SIMULATION_STEP);
+      let movement = enemy.speed * this.slow(enemy).speedMultiplier * SIMULATION_STEP;
+      while (movement > 1e-9) {
+        if (enemy.toX === null || enemy.toY === null) {
+          if (enemy.fromX === goal[0] && enemy.fromY === goal[1]) break;
+          const nav = this.nav();
+          let blocking = enemy.targetTowerId
+            ? this.towers.find((t) => t.id === enemy.targetTowerId)
+            : undefined;
+          if (
+            nav.hasOpenRoute(enemy.fromX, enemy.fromY) ||
+            !blocking ||
+            Math.abs(blocking.x - enemy.fromX) + Math.abs(blocking.y - enemy.fromY) !== 1
+          ) {
+            enemy.targetTowerId = null;
+            blocking = undefined;
+          }
+          if (!blocking) {
+            const next = nav.next(enemy.fromX, enemy.fromY);
+            if (!next) {
+              this.simulationError = 'No route through permanent terrain. Match paused.';
+              break;
+            }
+            blocking = this.towers.find((t) => t.x === next[0] && t.y === next[1]);
+            if (!blocking) {
+              enemy.toX = next[0];
+              enemy.toY = next[1];
+              enemy.progress = 0;
+            }
+          }
+          if (blocking) {
+            enemy.state = 'attacking';
+            enemy.targetTowerId = blocking.id;
+            if (enemy.attackCooldown <= 1e-9) {
+              blocking.health -= this.options.enemyDamage;
+              enemy.attackCooldown = this.options.enemyAttackInterval;
+              this.event('breach', enemy.x, enemy.y, blocking.x, blocking.y);
+              if (blocking.health <= 0) this.removeTower(blocking, true);
+            }
+            break;
+          }
+        }
+        enemy.state = 'walking';
+        enemy.targetTowerId = null;
+        if (enemy.toX === null || enemy.toY === null) break;
+        const amount = Math.min(1 - enemy.progress, movement);
+        enemy.progress += amount;
+        movement -= amount;
+        enemy.x = enemy.fromX + (enemy.toX - enemy.fromX) * enemy.progress;
+        enemy.y = enemy.fromY + (enemy.toY - enemy.fromY) * enemy.progress;
+        if (enemy.progress >= 1 - 1e-9) {
+          enemy.fromX = enemy.toX;
+          enemy.fromY = enemy.toY;
+          enemy.x = enemy.fromX;
+          enemy.y = enemy.fromY;
+          enemy.toX = null;
+          enemy.toY = null;
+          enemy.progress = 0;
+        }
+      }
+      if (enemy.fromX === goal[0] && enemy.fromY === goal[1] && enemy.toX === null) {
+        this.lives -= enemy.leakDamage;
+        this.leaks++;
+        this.event('leak', enemy.x, enemy.y);
+        if (this.lives <= 0) {
+          this.lives = 0;
+          this.currentPhase = 'defeat';
+          break;
+        }
+      } else survivors.push(enemy);
+    }
+    this.enemies = survivors;
+    if (this.currentPhase === 'defeat') {
+      this.resolveRewards(true);
+      this.enemies = [];
+      this.groundEffects = [];
+      this.remaining = 0;
+      return true;
+    }
+    if (this.simulationError) return true;
+    if (this.remaining === 0 && this.enemies.length === 0) {
+      this.resolveRewards();
+      this.groundEffects = [];
+      this.burst.clear();
+      for (let seat = 0; seat < this.count; seat++)
+        this.gold[seat] += wave.reward + this.income(seat, 'waveGold');
+      this.currentPhase = this.wave === this.options.waves.length ? 'victory' : 'betweenWaves';
+      if (this.currentPhase === 'betweenWaves') {
+        this.intermissionTicks = INTERMISSION_TICKS;
+        this.dealRewards();
+      }
+    }
+    return true;
+  }
+  getState(): GameplayState {
+    return structuredClone({
+      groundEffects: this.groundEffects.map(({ towerId, ...effect }) => effect),
+      matchId: this.matchId,
+      tick: this.tick,
+      phase: this.phase,
+      towers: this.towers.map((tower) => ({ ...tower, stats: this.stats(tower) })),
+      enemies: this.enemies.map(
+        ({
+          speed,
+          progress,
+          attackCooldown,
+          bounty,
+          leakDamage,
+          burnSource,
+          freezeImmuneTicks,
+          ...enemy
+        }) => ({
+          ...enemy,
+          ...this.slow(enemy),
+        }),
+      ),
+      gold: this.gold,
+      lives: this.lives,
+      maxLives:
+        this.options.startingLives +
+        this.progression.reduce(
+          (sum, seat) =>
+            sum +
+            Object.entries(seat.cards).reduce(
+              (value, [id, rank]) =>
+                value + (CARD_DEFINITIONS[id as CardId].bonuses.lives ?? 0) * (rank ?? 0),
+              0,
+            ),
+          0,
+        ),
+      wave: this.wave,
+      totalWaves: this.options.waves.length,
+      remainingToSpawn: this.remaining,
+      kills: this.kills,
+      leaks: this.leaks,
+      combatEvents: this.events,
+      simulationError: this.simulationError,
+      progression: this.progression,
+      intermissionTicks: this.intermissionTicks,
+      runSeed: this.runSeed,
+    });
+  }
+}

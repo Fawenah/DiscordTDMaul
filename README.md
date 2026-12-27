@@ -2,7 +2,7 @@
 
 A fresh cooperative maze tower defense game, built for browser multiplayer first and a Discord Activity later. Players occupy seats, build defenses in their zones, and shape enemy routes toward a shared village.
 
-The abandoned prototype has been replaced with a fresh multiplayer foundation. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain. **Rooms and building work; enemies and combat are the next milestone.**
+The implementation has an eleven-wave run for solo or two active players plus spectators, with upgrade cards, bosses at waves 5 and 10, items, and tower evolution chains. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain.
 
 Start with the [staged plan](project-planning/roadmap.md) and [decisions](project-planning/decisions.md). Workstream records:
 
@@ -10,6 +10,7 @@ Start with the [staged plan](project-planning/roadmap.md) and [decisions](projec
 - [Game systems and maps](project-planning/game-systems.md)
 - [Art and client](project-planning/art-and-client.md)
 - [Session log](project-planning/session-log.md)
+- [Run progression and tower variety](project-planning/run-progression.md)
 
 Implemented stack: TypeScript, Node.js, Colyseus, Vite, and Three.js. Create a solo or two-seat camp, invite friends, spectate, and build/sell towers in your seat's zone. Refresh restores your seat; releasing it lets another player inherit its towers and gold. An unexpected disconnect reserves control for 60 seconds before takeover becomes available.
 
@@ -28,15 +29,44 @@ The dev command runs Vite on port 5173 and the game server on 2567. Ctrl+C stops
 
 For friends on the same local network, open the **Network** URL printed by Vite on the host computer before creating the camp, then share that invitation. A `localhost` invitation only works on the host computer. The OS may need to allow Node on the private network. LAN access is supported by configuration but has not been tested from another physical device. Public internet hosting is a later milestone; nothing has been published.
 
-## Try the foundation
+## Play a match
 
-1. Create a camp. Its creator gets **Village glade**, the downstream seat. Solo enables only this seat.
+1. Choose **The Long Glade** (12×20) or **The Long Glade (Thin)** (10×20), then create a camp. Its creator gets **Village glade**, the downstream seat. Solo enables only this seat. The map stays fixed for that camp, including refresh, takeover and rematch; joining guests inherit it.
 2. Invite another player and have them take **High meadow** in a two-seat camp. A third player can watch.
-3. Use **Build** and click a cell in your zone, or enter X/Y coordinates below the map. Towers cost 20 gold; each seat starts with 80.
-4. Use **Sell** on one of your towers to recover 15 gold. There are no wave rewards yet; create a new camp to start over.
-5. Refresh, release your seat, or leave the camp. Verify another player sees the same defenses and can inherit an available seat.
+3. Click a tower button, then click a cell in your zone, or enter X/Y coordinates below the map. Each seat starts with 80 gold; defenses cost 20–35 gold and simple Walls cost 5. Buttons show current damage, attacks per second, range and effects, including seat cards and evolution. Item and nearby aura bonuses belong to individual built towers and appear in inspection.
+4. The seated host clicks **Start match**. Active seats are now fixed until rematch. Any seated player clicks **Start wave 1** when ready. All later waves begin automatically after a **10-second intermission**.
+5. Towers fire automatically. Creatures walk around towers when they can; a complete blockade makes them attack adjacent towers until they can get through. Permanent walls stay intact. Building over either end of a creature's current step is rejected.
+6. Each walker kill immediately earns **2 gold for the seat whose tower lands the final hit**, including damage over time. Escaped walkers cost one shared life and give no gold. Bosses at waves 5 and 10 carry larger bounties and cost three lives on escape. Survive eleven waves to win; lose at zero lives. Completing a wave grants a **20-gold bonus to every active seat**, including vacant seats. **Sell** refunds 75% of the tower's price, rounded down.
+7. After ordinary waves choose **one of three cards** for your seat; it upgrades existing and future matching towers for this run. After the boss wave choose an **item or tower evolution**. You have until **the following wave ends** to choose, including during combat. An unchosen reward is selected randomly at that deadline. The 10-second wave break runs independently. Offers include generic rewards and rewards compatible with the towers that seat currently has built; selling the last tower of a type removes its unusable choices.
+8. Item rewards enter visible **item storage**. Click an item, then click a compatible own tower with an empty slot. Cancel with Escape or the cancel button; invalid targets keep the item selected. Keyboard grid actions also support equipment. Items never equip automatically. To move an equipped item, **sell its tower**, returning that exact item to storage, then select and equip it elsewhere. Destruction loses the item. Evolution affects existing/future own towers of that type; choosing one branch excludes the other for this run.
+9. Refresh to reconnect, or release a seat for a replacement to inherit its exact defenses, gold, cards, items, paths, and unresolved offer. Combat and reward countdowns pause when no seat has a connected controller, then resume without catching up on paused time.
+10. After victory or defeat, the seated host can click **Start rematch**. It clears defenses, creatures, waves, economy and progression, gives the run a new reward seed, and preserves seats and the room invitation.
 
-Full tower blockades are allowed. Enemy routing/breach attacks, waves, lives, victory/defeat, map editor, and Discord integration are not implemented yet.
+For a reproducible solo opening, build at grid cells **(2,12), (2,14), (2,16), (4,17)** before starting. This uses the initial 80 gold. Reinvest earned gold in additional defenses and select upgrades as the run progresses. Values are preliminary tuning. Tower attacks use distance and can fire across walls. Inspection shows base/current stats, equipped item, evolution, and aura source; bosses always show health bars. The HUD reports lives, wave, incoming creatures, kills, and escapes.
+
+Build zones have outlined boundaries: green is Player 1 / Village glade, terracotta is Player 2 / High meadow. Striped grey tiles cannot be built on by anyone; raised stone tiles are permanent walls. Solo disables High meadow and renders it as striped grey. Hover or use **Inspect at cell** to read the cell's zone or restriction. The map legend matches these surfaces.
+
+One walking creature, four upgradeable tower types and a simple Wall are implemented:
+
+| Tower | Cost / refund | Effect |
+| --- | --- | --- |
+| Watchtower | 20 / 15 | 8 damage every 0.65 seconds; range 3.2 |
+| Stone lobber | 35 / 26 | 12 damage every 1.4 seconds; range 3.5; splash radius 1.25, up to 8 targets |
+| Dew bell | 25 / 18 | Slows nearby creatures by 25%; range 2.5; no damage |
+| Wind chime | 30 / 22 | Nearby own-seat attack towers fire 10% faster; range 2.5; no damage |
+| Wall | 5 / 3 | Blocks paths only; 100 health, no attacks, upgrades or item slots |
+
+Copies of the same support effect do not stack. Auras affect only their seat's attack towers; slowed creatures naturally help the whole team. Sale or destruction removes the effect. Hover or use **Inspect at cell** to see current stats, aura source, and refund. Aura placement/hover previews highlight affected grid squares in gold, restricted to the source seat; other active tower ranges remain circles. Walls show no range preview. Gold rings mark boosted towers and splash impacts show their area. Monsters carry overhead status icons: **blue hourglass = slowed**, **orange flame = burning**, **snowflake = frozen**. Multiple active effects appear together. Ground fire and Fire Bell damage also show burning; the textual effect count/legend explains the icons.
+
+Open **Evolution paths** to see each tower's two branches, prerequisites, availability, selected path and locked alternative. Rapid Fire Watchtowers require having built your own Wind Chime. Fire Bells unlock burning Watchtowers and Cinder Lobbers; Ice Bells unlock Frost Lobbers. Bells retain slow, and evolved chimes retain attack-speed auras. Paths belong to seats and persist after selling prerequisite towers. The second boss lets you select a chained evolution; wave 11 exercises it.
+
+Ordinary cards have common, uncommon, rare and epic tiers. Generic options include range, shared lives, immediate gold and wave income. Repeatable kill-income cards are removed: only one very rare legendary card grants **+1% of base kill bounty**. Fractional bonuses accumulate until they earn a whole coin. The Bounty banner item adds income only to kills credited to its equipped tower. Universal items give range or wave income. Full ability and income rules are in the [feature specification](project-planning/run-progression.md).
+
+No reward improves tower health or repairs towers: complete blockades are severely punished. Walkers move 4.5–5.6 cells/second; a blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 9; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
+
+## Create test map assets
+
+Export spreadsheet tile rows into `maps/rawMaps/*.txt`, then run `npm run maps:convert` to generate validated JSON in `maps/`. See the [tile format and converter instructions](maps/rawMaps/README.md). The generated Fork in the Road asset has six build zones, six spawns and one goal. Converted maps are not automatically registered for play; extra-seat transport/UI and multi-spawn wave emission remain follow-up work. A visual map editor is still planned.
 
 ## Build and checks
 
@@ -52,7 +82,29 @@ npm test
 npm run format:check
 ```
 
-Tests cover map validation, permissions, seat races, reservation expiry, reconnect/takeover, command replay protection, and real WebSocket integration.
+Tests cover map validation, permissions, seat races, reservation expiry, reconnect/takeover, command replay protection, real WebSocket gameplay, leaks/rewards, breach attacks, moving-cell protection, pause/resume, rematch, and complete solo/two-seat matches.
+
+For routine iteration, use **targeted checks** instead of rerunning every test or full real-time match:
+
+```powershell
+npm run test:quick
+$env:PLAYWRIGHT_CHANNEL = 'chrome'
+npm run test:ui
+npm run test:paths
+npm run test:walls
+```
+
+`test:quick` covers ability, rarity, economy, breach and command rules in a few seconds. `test:ui` builds the current client and runs two short card/item checkpoints. `test:paths` tests a Fire Bell → Cinder Lobber chain with two early bosses in about forty seconds. Target one when iterating; these are alternatives to complete matches, not a checklist to run after every edit. Other changes can target a file or test name: `npx tsx --test --test-name-pattern="breach" packages/simulation/test/combat.test.ts`. Broader regression remains available for releases or changes that justify it.
+
+For manual iteration, build once and launch a repeatable checkpoint:
+
+```powershell
+npm run build
+npm run scenario -- boss
+# Alternatives: cards, paths or breach
+```
+
+Open the printed link, join and take Village glade. These presets place example towers and recreate a seeded card draft, boss reward, two-boss path chain, or complete blockade. They are isolated on http://127.0.0.1:2568 and paused until claimed. Ctrl+C and restart to reset. Reward presets use intentionally strong test attack towers and a long following wave; they are for UI/rules checks, not balance. These are command-recreated checkpoints, not durable game saves or production debug controls. Rebuild after client changes; restarting reloads server/rule changes.
 
 Browser checks use Playwright. With Chrome already installed, PowerShell can run:
 
@@ -61,9 +113,9 @@ $env:PLAYWRIGHT_CHANNEL = 'chrome'
 npm run test:browser
 ```
 
-Alternatively install Playwright's browser once with `npx playwright install chromium`, then omit the channel variable. To check the built application, run `npm run build`, set `$env:TEST_BASE_URL = 'http://localhost:2567'`, and run the same browser checks. Test output/screenshots go to ignored `test-results/`.
+Alternatively install Playwright's browser once with `npx playwright install chromium`, then omit the channel variable. To check the built application, run `npm run build`, set `$env:TEST_BASE_URL = 'http://localhost:2567'`, and run the same browser checks. Full browser matches run in real time, so allow a few minutes. Test output/screenshots go to ignored `test-results/`.
 
 ## Current limits
 
-Matches live in one server's memory and end on restart. Camps support up to two active seats and twelve simultaneous connections. Rooms with no connected seat controller expire after ten minutes, including spectator-only camps. Guest identity has no account recovery across devices. The build is for local foundation testing; remote deployment and Discord delivery follow the roadmap.
+Matches live in one server's memory and end on restart. Camps support up to two active seats and twelve simultaneous connections. Rooms with no connected seat controller expire after ten minutes, including spectator-only camps. Guest identity has no account recovery across devices. This is a local gameplay MVP; remote deployment and Discord delivery follow the roadmap. Wave tuning and artwork are preliminary. A known non-blocking build warning concerns the size of the Three.js browser bundle.
 

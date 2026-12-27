@@ -1,6 +1,10 @@
 # Game systems and maps
 
-Owner: systems/maps workstream. Status: milestone 1 map foundation implemented; combat not started.
+## 2026-12-27 — Wall blocker
+
+Implemented `wall` / blocker role: cost 5, refund 3, 100 health, zero range/damage/attack rate/support effects. Uses normal ownership, occupancy, navigation and breach rules. No evolution definitions, card stat modifiers or item attachment, including universal items and direct reward targets. Generic seat gold/life rewards remain seat rewards. Walls count toward Bounty Chime's current live-building count but cannot receive auras themselves. Protocol is 9. New targeted wall tests cover price/refund, invalid placement, blockade destruction, zero enemy damage, generic-card exclusion and rejected item assignment. `npm run test:walls` also covers server permission/deduplication and client status mapping; six checks pass in 0.19 seconds. No full simulation runs were needed.
+
+Owner: systems/maps workstream. Status: stage 2.1 progression implemented and verified headlessly; integration checks recorded by the overseer.
 
 ## Goals and rules
 
@@ -10,7 +14,7 @@ Square grid, four-direction ground movement, 1x1 towers. Integer [x,y] cells are
 
 First map: two serial zones, one spawn, one village goal. Seat 0 downstream. Lobby capacity 1 enables seat 0; capacity 2 enables 0/1. Capacity freezes at match start. Inactive zones stay traversable/unbuildable. Every route must cross seat 0.
 
-Each enemy reaching goal consumes one shared life and disappears exactly once. Lose at zero; win after final wave spawns and no enemies remain. Only explicit new match resets seat assets.
+Each walker reaching the goal consumes one shared life; the boss consumes three lives. Each escaped creature disappears exactly once. Lose at zero; win after final wave spawns and no enemies remain. Only explicit new match resets seat assets.
 
 ## Placement and economy
 
@@ -18,7 +22,9 @@ Validate control, phase, zone, ground type, occupancy, funds, and enemy overlap.
 
 Complete blockage is legal. Selling/destruction clears occupancy and invalidates navigation immediately. Initial sell refund: 75% of purchase cost, rounded down.
 
-Start with gold for four towers and a fixed equal wave-completion reward per enabled seat, including temporarily vacant seats. Pay rewards once; no kill gold initially. Numeric balance lives in configuration and changes through playtests.
+Start with 80 gold per seat. Each killed creature immediately pays its bounty to the seat owning the tower that lands the final hit, including temporarily vacant seats. The default walker bounty is 2 gold; the current single-monster-type wave definition can override it with bounty (integer 0–1000). Nonlethal attacks, support effects, leaks, and tower destruction pay nothing. Each splash victim pays once; another tower cannot claim a dead creature. Earned bounties remain if the run later ends in defeat.
+
+Each completed wave also pays a fixed equal 20-gold bonus per enabled seat, including temporarily vacant seats. Bonus and bounty payments occur only on authoritative state transitions, once. Defeat does not grant a completion bonus. Reconnect and takeover inherit the seat's earned funds; rematch resets them. Numeric balance lives in configuration and changes through playtests.
 
 ## Navigation and breach
 
@@ -32,25 +38,25 @@ Every valid map has a route with towers ignored. Enemies never destroy permanent
 
 ## Combat and waves
 
-One tower has range, interval, damage, health; one walker has health, speed, breach damage/interval. Target nearest eligible enemy, stable ID tie-break. Server resolves damage; initial projectile visuals may be cosmetic.
+Four shared tower definitions cover direct attack, bounded splash attack, a continuous slow, and a same-seat attack-rate aura. One walker has health, speed, breach damage/interval. Target nearest eligible enemy, stable ID tie-break. Server resolves damage; projectile visuals are cosmetic.
 
-Three short waves vary count or health. Manual wave starts only after the previous wave ends. Room permissions choose who may request; simulation rejects invalid/duplicate transitions. Fixed-step updates enable headless tests independent of rendering.
+Eleven waves vary count, health, and speed, with bosses at waves 5 and 10. Wave 5 mixes eight walkers with one 300-health boss. Players start only wave 1 manually; completing a nonfinal wave opens a 200-step (ten-second) break, after which the next wave begins automatically. Rewards remain selectable throughout the following wave; an unresolved choice is selected randomly when that following wave ends. Selecting early does not reset or shorten the clock. The room pauses all simulation steps without a connected controller. Fixed-step updates enable headless tests independent of rendering.
 
-Defer upgrades, flying, regeneration, mixed enemies, and bosses. Later introduce isolated abilities before mixed waves, then bosses every fifth wave.
+Stage 2.1 now includes seeded three-card ordinary drafts, boss rewards, and automatic intermissions. Boss reward offers replace the ordinary draft: three randomized choices include an item and an eligible tower variant while variants remain available. Cards and chosen paths belong to the seat for the current run. Flying, enemy regeneration, additional creature types, and a large content catalogue remain deferred.
 
 ## Map data contract
 
 Versioned JSON is source of truth. Finalize these fields in milestone 1:
 
-| Field | Meaning |
-| --- | --- |
-| schemaVersion, id, name | Format and stable identity |
-| width, height, terrainRows | Rectangular cells; `.` ground, `#` wall |
-| supportedPlayerCounts | Initially [1,2] |
-| buildZones | seatId and explicit owned [x,y] ground cells |
-| spawns | Unique marker ID, tile, assigned goalId |
-| goals | Unique marker ID and tile |
-| decorations | Optional presentation only; no navigation authority |
+| Field                      | Meaning                                             |
+| -------------------------- | --------------------------------------------------- |
+| schemaVersion, id, name    | Format and stable identity                          |
+| width, height, terrainRows | Rectangular cells; `.` ground, `#` wall             |
+| supportedPlayerCounts      | Initially [1,2]                                     |
+| buildZones                 | seatId and explicit owned [x,y] ground cells        |
+| spawns                     | Unique marker ID, tile, assigned goalId             |
+| goals                      | Unique marker ID and tile                           |
+| decorations                | Optional presentation only; no navigation authority |
 
 Origin [0,0] is top-left in editor/data view; x right, y down. Seats are contiguous downstream-first. Match config separately supplies lives, gold, tower stats, waves. Multiple marker entries are an extension point; first runtime/editor promises one spawn/goal only.
 
@@ -72,14 +78,78 @@ Acceptance: create a second valid map without changing simulation code, save/rel
 
 Implemented packages/simulation with a shared runtime validator, zone lookup, cardinal route search, and placement validation. maps/starter-glade.v1.json defines a 12x20 serial two-zone map. Validation proves every spawn route crosses the downstream zone, rejects malformed/oversized/overlapping data, and returns detached normalized data. Full tower blockage remains legal.
 
-The server's transport-independent LobbyModel currently owns test tower placement, starting gold, and 75% sell refunds. Move gameplay economy/build rules into simulation with milestone 2. There are no enemies, movement/combat ticks, waves, lives, or breach attacks yet.
+GameSimulation now owns all placement/economy and fixed 50 ms combat steps. Navigation caches reverse shortest-path fields (unit costs for ordinary walking, weighted Dijkstra for breaching) per tower occupancy change. Tower placement, selling, destruction, and reset invalidate navigation. Enemies commit grid edges; both endpoints are protected from building. Open paths take precedence over breaching; opening another route stops an attack. Multiple attackers remove a destroyed tower exactly once.
 
-Verified six map/placement tests including cardinal routing, downstream ordering, solo-zone bypass rejection, invalid topology, and legal complete blockades. Server tests additionally cover shared economy and ownership across reconnect/takeover.
+Implemented eleven waves with mixed boss waves 5 and 10, shared 12 lives, win/loss, 2-gold walker/20-gold boss final-hit bounties, equal 20-gold completion bonuses, and terminal-only rematch. Starting gold is 80. The watchtower costs 20/refunds 15, has health 100, range 3.2, and deals 8 damage per 0.65 seconds. The other three definitions and prices are documented in run-progression.md and shared contracts. Walkers increase from 6/22 HP to 9/30 HP to 12/40 HP; speeds now 4.5/4.8/5.1 cells per second (1.5x the original); later walkers reach 5.4 and the boss moves at 2.25. Breaches deal 50 damage every 0.5 seconds, destroying an ordinary 100-health tower on the second hit, roughly half a second after first contact. Watchtower stats and wave/breach tuning are configurable for headless tests, never client-supplied.
+
+Verified map validation, full breach/destruction/resume, ordinary-route preference, alternate-route opening during attack, leak/reward once, last-life defeat precedence, moving-edge protection, detached state, rematch reset, and complete default solo/two-seat win/loss. Four downstream towers at (2,12), (2,14), (2,16), (4,17) provide a reproducible affordable opening; surviving all six waves requires progression and reinvestment. Headless checks win both solo and two-seat default runs by selecting upgrades and building additional defenses with earned gold. The server tests additionally preserve exact ownership/economy through combat reconnect/takeover and freeze all combat without controllers.
 
 - Complete: schema, two-zone map, validator, solo coverage check.
-- Milestone 2: movement/leaks, placement/economy, reroute, combat/breach, waves/win/loss/reset.
-- Verify leak/reward once, rejected placement unchanged, no building over moving enemies, selling/destruction reopens routes, blocked enemies damage the correct tower.
-- Integrate networking permissions/late-join snapshots; takeover preserves exact assets.
+- Complete: movement/leaks, placement/economy, reroute, combat/breach, waves/win/loss/reset.
+- Complete: authoritative permissions, late-join snapshots, pause/resume, exact asset takeover.
+- Next: gather real multiplayer balance feedback; measure simulation cost before adding content.
+- Complete stage 2.1 A: four typed tower definitions, variable costs/refunds, capped eight-target splash, 25% continuous slow, and 10% own-seat attack-rate aura. Support copies do not stack; evolved Fire Bell deals continuous damage. Derived snapshot stats are recomputed from live sources; fractional attack readiness preserves progress when an aura changes. Sale/destruction removes support effects. Ten focused roster tests exercise prices, scope, stacking, cooldown continuity, slow entry/exit/removal, breach removal, splash radius/cap, and exact kills/rewards.
+- Complete stage 2.1 B/C: independent seeded seat drafts, ten-second automatic waves, following-wave reward deadlines, seeded random defaults, boss 5, seat item storage and mutually exclusive tower variants. The simulation owns exact offer validation and deadlines; transport owns controller authorization and command deduplication. Takeover preserves progression and rematch clears it with a new deterministic run seed.
+- Next stage 2.1 D: playtest six-wave pacing, reward readability, difficulty, and economy with friends. More tower prerequisites can be expressed through each variant definition's requires list; the eight variants now use seat-owned historical build and selected-path prerequisites.
 - Milestone 4: shared editor validation and second playable map.
 
 Systems owns simulation/map rules and meaningful unit tests; networking owns control/sessions; client owns interaction/rendering. Agree shared changes with overseer before parallel edits.
+
+## Run progression and ability evolution implementation ? 2026-12-26
+
+Protocol 7 exposes required seat `builtTypes`, enemy `burnTicks`/`freezeTicks`/`chillTicks`, ground fire patches, and derived damage/income aura values/source IDs. History records only successful own builds, persists after sale/destruction/takeover, and clears on rematch. The eight retained variant IDs now describe abilities rather than generic stat upgrades. A chosen path permanently excludes its sibling; prerequisites are selected paths and historical built types belonging to the same seat.
+
+| Variant ID / name | Ability / prerequisite |
+| --- | --- |
+| swift-watch / Rapid Fire Tower | Three shots per attack cycle, 0.1 seconds apart; historical own Wind chime required |
+| long-watch / Ember Watchtower | Hits burn for 4 DPS over 3 seconds; Fire Bell selected |
+| scatter-stone / Cinder Lobber | Impacts leave radius-equal-to-splash fire patches for 5 DPS over 3 seconds; Fire Bell selected |
+| heavy-stone / Frost Lobber | Splash victims slowed 35% for 2 seconds; Ice Bell selected |
+| deep-dew / Ice Bell | Retains basic slow; deterministic 25% chance each second to freeze for 0.5 seconds, then 3 seconds immunity |
+| wide-dew / Fire Bell | Retains basic slow; continuously deals 6 DPS in range |
+| storm-song / Bounty Chime | Retains speed aura; nearby own attack towers gain 1% base bounty per live own tower, capped 20% |
+| far-song / War Chime | Retains speed aura; nearby own attack towers gain 20% damage |
+
+Burst completion takes precedence over starting another cycle, including very fast attack intervals. Damage aura retains the production 5x base-damage cap. Own-seat aura copies use the strongest source only, with each speed/damage/income component evaluated independently. Enemy slow copies use the strongest value, with 50% maximum ordinary slow; freeze stops movement and breach attacks. Freeze rolls use a separate deterministic domain from reward RNG, and immunity bounds repeat control.
+
+Burn copies refresh one effect, fire-patch copies apply one strongest patch, and Fire Bell copies apply one strongest bell. Distinct burn, patch and bell abilities stack. Patches are bounded to 64 and clear on wave completion/rematch; lingering burns/patches survive tower sale for their remaining duration. Every damage route shares final-hit accounting, so each victim credits exactly one originating seat. A sold/destroyed source supplies no tower-local item or aura bonus. All duration changes use fixed simulation steps and pause when the room does not step.
+
+The default run now has 11 waves, with bosses at 5 and 10; the final wave exercises second-boss rewards. Wave 10 mixes sixteen 85-health walkers with a 650-health boss (35 gold, three leaked lives). Wave 11 has twenty-four 100-health walkers. These values are preliminary tuning, not a balance guarantee.
+
+Forty ordinary card definitions cover ten base effects with common/uncommon/rare/epic tiers, weighted 60/25/12/3 and multipliers 1/1.5/2.5/4. The new universal Supply cache immediately grants 5/8/13/20 gold once. Other generic cards are range, shared lives and completion income. Ordinary per-kill income cards are removed entirely. The sole extra legendary definition, Bounty purse, grants +1% BASE bounty for the owning seat, once per run. It has an independent 0.1% chance per eligible ordinary draft, requires a live own attack tower, and never arises through ordinary rarity rolling or roster refresh. Total catalogue: 41 cards.
+
+Percentage bounty bonuses from the legendary and Bounty Chime add against base bounty, excluding flat item bonuses. Integer centigold carries preserve fractions until a whole gold coin is earned; the private per-seat carry survives takeover and clears on rematch. No reward improves tower durability.
+
+Six one-slot items: Sunstone (+50% attack damage), Clockwork seed (+35% attack speed), Wide lens (+0.75 range), Bounty banner (+1 gold on final hits by its equipped attack tower only), Harvest charm (+5 seat gold per completed wave), Wayfarer compass (+0.4 range and +2 seat gold per completed wave). Wide lens, Harvest charm and Wayfarer compass are universal role-compatible fallback items. Wave-income items count only while attached to live own towers; stored items do nothing.
+
+Unique instance storage/equip/sale/destruction rules are unchanged. Sale returns the exact item instance for manual reattachment; destruction loses it. Explicit invalid/foreign/occupied/incompatible targets consume nothing. New builds never auto-equip. Snapshot state is detached. Offers, deadlines, tower paths and storage survive takeover; rematch resets all progression and effects.
+
+## Targeted verification
+
+Current increment: `npx tsx --test packages/simulation/test/abilities.test.ts packages/simulation/test/rarity.test.ts` — **18/18 pass**, latest runner duration about 3 seconds. These compact public-command checkpoints cover all eight ability branches, chained prerequisite selections, historical own builds, burst spacing, burn and patch lifetimes, orphaned final-hit credit, frost expiry, retained slow, deterministic bounded freeze, strongest own auras, live tower income scaling, additive distinct fire abilities, legendary fractional gold, banner-local final-hit income, tier catalogues, universal pools, offer retention, shared lives, completion income and rapid breach destruction. Full workspace `npm run typecheck` passes.
+
+Retained progression fixtures were adapted to ability prerequisites and unchanged base stats. Its historical six-wave reinvestment fixture is now explicitly pinned to the first six configured waves; it is not evidence that the new eleven-wave run is balanced. Full simulation suites, complete real-time matches and remote playtests were deliberately not run for this increment. The overseer records final integration/UI checks separately.
+
+Next: short manual path/equipment checkpoints and player feedback on ability readability, pacing and economy. Balance the eleven-wave run with real players before adding further content or claiming release readiness.
+
+## Shipped map catalog — 2026-12-27
+
+Implemented a private, eagerly validated catalog for `starter-glade` (12x20) and `starter-glade-thin` (10x20). `getMapSummaries()` returns detached selection metadata, `DEFAULT_MAP_ID` preserves the original map, and `getMap(mapId)` returns a detached map for each room. Only an omitted ID defaults; unknown IDs and non-string values reject rather than silently selecting another map. The exported `starterMap` remains a separate compatibility copy, so neither room mutation nor metadata mutation affects the private catalog.
+
+The supplied thin map's terrain, spawn at (5,1), goal at (5,18), and valid build cells are preserved, including downstream seat 0's first-leg row 10. Its duplicate identity is now `starter-glade-thin` / **The Long Glade (Thin)**. Removed 24 invalid build-zone coordinates: x=9 wall cells and x=10 out-of-bounds cells, twelve from each seat. Both seats retain 48 valid cells. There were no marker overlaps in the inspected source. The supplied width is 10; it was not cropped again. Normal routes cross upstream before downstream, and blocking either complete seat zone prevents a route, including the required solo-zone guarantee.
+
+Verified only the changed map surface: `npx tsx --test packages/simulation/test/map-catalog.test.ts packages/simulation/test/map.test.ts` — **10/10 pass**, approximately 202 ms. Checks cover both assets, route ordering, unavoidable zones, thin layout preservation, unknown lookup rejection, metadata, and detached room maps. Catalog files were formatted with Prettier. Integration and camp-selection UI verification remain overseer-owned; no full simulation or real-time match was run for this increment.
+
+
+## Spreadsheet map assets - 2026-12-27
+
+Implemented `npm run maps:convert`: parses bracketed comma-separated spreadsheet rows from maps/rawMaps, translates labels 1-9 to zero-based seat IDs, and derives terrain, zones, markers, dimensions and player counts. Reuses authoritative map validation for bounds, contiguous seats, marker IDs/references, reachability and unavoidable downstream solo zone. Raised schema build-zone bound from eight to nine to match the supplied legend; spawn/goal bounds remain eight. Conversion validates the full batch before writing formatted JSON; no catalog registration is automatic.
+
+Generated fork-in-the-road.v1.json from the unchanged user text: 27x36, six zones, six spawns, one goal. All spawn paths pass through seat 0. Extra-seat transport/client support and multiple-spawn wave emission remain unimplemented; current simulation uses only the first spawn. The full editor stays on the roadmap. Authoring/CLI instructions are in maps/rawMaps/README.md.
+
+Verified 11 focused converter/map checks in 0.18 seconds, workspace typecheck, actual batch conversion and changed-file formatting/whitespace checks. No full simulation, browser build or match replay was needed.
+
+
+## Zero-based spreadsheet labels - 2026-12-27
+
+Updated the raw-map converter to accept seat labels 0-8 directly, matching the revised user export and JSON seat IDs. Labels must remain contiguous from zero, and zone 0 is the mandatory downstream solo zone. Updated authoring examples and parser fixtures; regenerated Fork in the Road from the user-edited text without modifying that source. Nine-seat schema capacity and supported player counts are unchanged. Verified actual conversion, all five focused converter tests (0.17 seconds) and changed-file formatting.

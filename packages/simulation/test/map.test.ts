@@ -65,7 +65,7 @@ test('validation returns independent data', () => {
   assert.deepEqual(validated, starterMap);
 });
 test('placement validates bounds, markers, ownership and occupancy without prohibiting blockades', () => {
-  const place = (seat: number, x: number, y: number, towers: Tower[] = []) =>
+  const place = (seat: number, x: number, y: number, towers: Pick<Tower, 'x' | 'y'>[] = []) =>
     canPlaceTower(starterMap, towers, seat, x, y).code;
   assert.equal(place(0, 2.5, 12), 'invalid-coordinate');
   assert.equal(place(0, NaN, 12), 'invalid-coordinate');
@@ -79,15 +79,12 @@ test('placement validates bounds, markers, ownership and occupancy without prohi
   assert.equal(place(0, 2, 3), 'wrong-zone');
   assert.equal(place(0, 2, 12), 'ok');
   assert.equal(place(1, 2, 3), 'ok');
-  const towers: Tower[] = Array.from({ length: 9 }, (_, i) => ({
-    id: String(i),
-    seatId: 0,
+  const towers: Pick<Tower, 'x' | 'y'>[] = Array.from({ length: 9 }, (_, i) => ({
     x: i + 1,
     y: 14,
-    health: 100,
   }));
   assert.equal(canPlaceTower(starterMap, towers, 0, 10, 14).ok, true);
-  towers.push({ id: 'last', seatId: 0, x: 10, y: 14, health: 100 });
+  towers.push({ x: 10, y: 14 });
   assert.equal(place(0, 10, 14, towers), 'occupied');
   assert.deepEqual(findRoute(starterMap, new Set(towers.map((t) => `${t.x},${t.y}`))), []);
 });

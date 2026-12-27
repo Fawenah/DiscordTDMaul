@@ -1,6 +1,6 @@
 # Decisions and open questions
 
-Recorded 2026-12-26. Browser-first delivery is user confirmed. Grid, stack, seat ownership, first map, and procedural presentation defaults are now implemented in milestone 1; combat/content defaults remain planned.
+Recorded 2026-12-26. Browser-first delivery is user confirmed. Implemented: grid, stack, seats, first map, presentation, shared lives, four tower types, eleven waves including two bosses, cards, automatic intermissions, items, ability evolution chains and path planning, breach behavior, and rematch. Further content and delivery defaults remain planned.
 
 | Topic | Baseline | Reason |
 | --- | --- | --- |
@@ -13,8 +13,8 @@ Recorded 2026-12-26. Browser-first delivery is user confirmed. Grid, stack, seat
 | Objective | Shared lives; one life per escaped enemy | Simple first rule; village health can be a later mode |
 | Blockades | Legal; enemies breach towers | Required by brief; permanent walls remain indestructible |
 | Ownership | Seat owns gold/towers; connection controls seat | Replacements inherit defenses without resets |
-| Content | One walker, one ranged tower, three short waves | Prove connected gameplay before abilities/bosses |
-| Maps | Versioned JSON/shared validator, then browser editor | New layouts become data instead of code forks |
+| Content | One walker, bosses at waves 5/10, four upgradeable towers plus a 5-gold Wall, eleven waves, cards/items/ability evolutions | Two boss choices make prerequisite chains reachable; cheap Walls shape mazes without combat abilities |
+| Maps | Versioned JSON/shared validator, registered server catalog and creation picker, then browser editor | Camps select a validated layout by ID; guests inherit it |
 | Persistence | In-memory matches initially | Server restart ends matches; durable saves later |
 | Art | Original procedural meshes first | Playable prototype without detailed-asset dependencies |
 
@@ -28,13 +28,29 @@ These do not block milestone 1; defaults may change with evidence.
 - How many simultaneous players are desired beyond the two-seat prototype? The nine-player reference is not a first-release capacity promise.
 - Should mid-match joining enable more zones? Default: active capacity freezes at match start; arrivals spectate or take over vacant active seats. Changing capacity starts with a new match.
 - Is a 60-second disconnected-seat reservation comfortable? Explicit leaving releases immediately.
-- Should kills pay gold? Default: equal wave-completion rewards per active seat, avoiding last-hit competition.
+- Kill economy (user confirmed): final-hit tower's seat receives the creature bounty immediately (default 2 gold). Every active seat also receives the existing 20-gold bonus on wave completion. Seats retain income through disconnect/takeover. Leaks pay nothing; each killed creature pays once.
 - Camera movement? Default: fixed angle, zoom/pan/reset when needed, no rotation.
 - Device scope? Desktop browser/mouse first; touch and Discord mobile require later tests.
 - Rematch? Default: explicit reset keeps the room but resets all seat assets.
 
 ## Later design space
 
-Add faster enemies, regeneration, flying, mixed waves, then a boss every fifth wave. Introduce abilities in isolated waves before mixing them. Tower variety and upgrades follow stable pathing/takeover/combat.
+The user's [run progression feature](run-progression.md) is implemented as gameplay stage 2.1: watchtower, stone lobber, dew bell and wind chime; seat-owned three-card upgrades; seeded boss item/evolution choices; and shared ten-second automatic-wave breaks. Initial preparation and the first wave start remain untimed. Later waves cannot be sent early. Reward offers remain selectable through the following wave and resolve randomly at its end if unchosen. No-controller pause freezes combat and intermissions.
+
+Boss waves replace ordinary drafts with three random choices, including an item and an eligible evolution when available. Each tower type has two branches: choosing one excludes both future offers for that type in this run and affects only that seat's existing/future towers. Future higher-tier definitions can require prior variant IDs; no higher tiers are present yet. Scoped rewards require currently built own compatible towers; four all-role generic cards and three universal items guarantee usable fallback pools. Selling/destruction removes newly unusable choices without rerolling eligible ones.
+
+Items have one slot per tower and default to manual seat storage. Unique item instances can be assigned from storage to compatible own empty slots. Selling an equipped tower returns its item to storage; destruction loses it. There is no direct detach or tower-to-tower transfer. New builds never auto-equip stored items. Explicit invalid targets are rejected without consuming anything. Randomly selected deadline items go to storage. Waves 6 and 11 exercise the boss rewards. Rematch clears progression; takeover inherits it. Values and timing need real-player testing.
+
+Ordinary cards have common/uncommon/rare/epic tiers at weights 60/25/12/3. Drafts contain three different base effects. Generic options are range, shared lives, immediate gold and wave income; damage and attack speed require own attack towers. Repeatable per-kill cards are removed. A unique legendary +1% BASE kill-bounty card has an independent 0.1% chance per eligible ordinary draft, once per run. Fractional income accumulates as centigold. Bounty banner rewards only its equipped tower's kills; universal item fallbacks give range or wave income. Tower-health/repair rewards stay removed: a blocking 100-health tower dies after two 50-damage hits at half-second intervals.
+
+Evolutions grant abilities rather than generic stat upgrades. Rapid Fire needs historical own Wind Chime construction; Fire Bell unlocks Ember Watchtower/Cinder Lobber, and Ice Bell unlocks Frost Lobber. Fire/ice bells retain slow, and both evolved chimes retain speed aura. Wind branches add strongest own damage or kill-income auras; income counts current live own towers, not historical build/sell operations. Cross-tower prerequisites and history belong to the seat, persist after sale/takeover and reset on rematch. Eleven default waves with bosses at 5/10 make a prerequisite path and its dependent path reachable in one run. The collapsible path view shows requirements, availability, selections and locks. Full mechanics are in [run progression](run-progression.md).
+
+Browser inventory uses visible item buttons followed by a click on a compatible own empty-slot tower, with Escape/Cancel and keyboard support. No coordinate dropdowns. Tower selection buttons display card/path-aware current build attributes; items and local aura effects appear on individual tower inspection.
+
+User-confirmed iteration policy: run focused checks and short deterministic scenarios for routine work; do not replay all simulations or full real-time matches for every change. Isolated local card/boss/breach checkpoints recreate state through ordinary commands, avoiding production debug payloads or durable-save complexity. Broader regression remains available when failures or release readiness warrant it.
+
+Additional enemy abilities, regeneration, flying, mixed waves, further bosses and content remain later work. Introduce abilities in isolated waves before mixing them.
 
 Use original assets and setting. The supplied minimap informs structure without requiring an exact map copy. No music is planned for the MVP.
+
+2026-12-27: Walls only block movement, cost 5 (refund 3), retain standard fragile 100 health and have no upgrades or item slots. Overhead hourglass/flame/snowflake icons identify simultaneous slowed/burning/frozen monsters; text counts share the same source logic, including ground fire and Fire Bell areas. Rendering stays client-side; combat and placement stay authoritative.

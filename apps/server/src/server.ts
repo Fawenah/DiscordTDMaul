@@ -12,10 +12,17 @@ import {
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { PROTOCOL_VERSION, ROOM_TYPE, type Welcome } from '@woodland/contracts';
 import { LobbyModel } from './model.ts';
+import {
+  DEFAULT_MAP_ID,
+  getMap,
+  getMapSummaries,
+  type SimulationOptions,
+} from '@woodland/simulation';
 
 export interface ServerConfig {
   reservationMs?: number;
   roomIdleMs?: number;
+  simulation?: SimulationOptions;
 }
 
 export function createGameServer(config: ServerConfig = {}) {
@@ -41,10 +48,20 @@ export function createGameServer(config: ServerConfig = {}) {
         throw new ServerError(400, 'Please refresh: incompatible client version.');
       if (options.activeSeatCount !== 1 && options.activeSeatCount !== 2)
         throw new ServerError(400, 'Choose one or two active seats.');
+      let selectedMap;
+      try {
+        selectedMap = getMap(options.mapId);
+      } catch {
+        throw new ServerError(400, 'Choose an available map.');
+      }
+      if (!selectedMap.supportedPlayerCounts.includes(options.activeSeatCount))
+        throw new ServerError(400, 'That map does not support the selected number of seats.');
       if (liveRooms.size >= 32) throw new ServerError(503, 'All camps are busy. Try again later.');
       this.model = new LobbyModel(this.roomId, {
         activeSeatCount: options.activeSeatCount,
+        mapId: selectedMap.id,
         reservationMs: config.reservationMs,
+        simulation: config.simulation,
       });
       liveRooms.add(this.roomId);
       this.setPrivate(true);
@@ -64,6 +81,15 @@ export function createGameServer(config: ServerConfig = {}) {
         client.send('result', result);
         this.publish();
       });
+      let step = 0;
+      this.clock.setInterval(() => {
+        this.model.step();
+        if (
+          ++step % 2 === 0 &&
+          (this.model.phase === 'wave' || this.model.phase === 'betweenWaves')
+        )
+          this.publish();
+      }, 50);
       this.clock.setInterval(() => {
         this.model.sweep();
         const snapshot = this.model.snapshot();
@@ -72,8 +98,7 @@ export function createGameServer(config: ServerConfig = {}) {
           void this.disconnect();
           return;
         }
-        // Full, bounded snapshots make late join and reservation countdowns simple.
-        // Replace with measured state patches when gameplay needs them.
+        // Also publishes terminal transitions and idle reservation countdowns.
         if (this.clients.length) this.broadcast('snapshot', snapshot);
       }, 500);
     }
@@ -177,6 +202,13 @@ export function createGameServer(config: ServerConfig = {}) {
         next();
       });
       app.get('/health', (_req, res) => res.json({ ok: true, protocolVersion: PROTOCOL_VERSION }));
+      app.get('/maps', (_req, res) =>
+        res.json({
+          protocolVersion: PROTOCOL_VERSION,
+          defaultMapId: DEFAULT_MAP_ID,
+          maps: getMapSummaries(),
+        }),
+      );
       app.use(express.static(fileURLToPath(new URL('../../../dist/client', import.meta.url))));
     },
   });

@@ -1,6 +1,14 @@
 # Art and client
 
-Owner: client/art workstream. Status: milestone 1 procedural client implemented and verified locally.
+## 2026-12-27 — Overhead status icons and Wall controls
+
+Implemented shared, original CanvasTexture icons on camera-facing sprites above monsters: blue hourglass for slow, orange flame for burning and white snowflake for freeze. Concurrent statuses form a centered row above the health bar; freeze/slow can coexist. The shared status helper uses authoritative slow sources/timers and active ground fire/Fire Bell areas, so continuous fire is visible without a lingering burn timer. Text counts use the same helper and explain icon meanings. Three textures/materials are reused across creatures and disposed with the board; markers are static with reduced motion. The existing slow ring/freeze body cue remains, and the old redundant burning cone was removed.
+
+Wall has a five-gold button, a low stone barricade model and plain blocker description. Button layout fits five choices responsively. No fake continuous effect, range ring, empty evolution section or item targets are shown for Walls. Client build-stat previews ignore all modifiers for Wall. Focused shared-camp browser check passed in 7.7 seconds, covering purchase/refund/rebuild, spectator restrictions, path-panel omission and live slow icons; screenshot inspected. Production build/typecheck and formatting pass. Burning/frozen coexistence and continuous fire are covered by two small helper checks; a full evolved-enemy match was not replayed.
+
+2026-12-27: added a server-backed map picker to camp creation, with dimensions, supported seat counts, loading/error/retry feedback and the original map as default. Joining uses the camp's snapshot map regardless of the creation picker. Existing board framing, build-zone rendering, map heading and keyboard bounds follow the selected map. Targeted two-browser Thin-map creation/join/build/refresh scenario passes; production build/typecheck and visual inspection pass. No full match replay needed.
+
+Owner: client/art workstream. Status: milestones 1–2 procedural client implemented and verified locally.
 
 ## Goals and direction
 
@@ -35,15 +43,57 @@ Editor reuses board with terrain/zone painting, markers, erase, undo/redo, valid
 
 ## Current features and next tasks
 
-Implemented a Three.js orthographic isometric board with procedural terrain, walls, colored zones, spawn ring, cottage goal, and timber towers. Auto-framing, scroll zoom, reset, hover feedback, build/sell, and WebGL fallback are present. Pan, Escape-to-cancel, and detailed art are not implemented yet.
+Implemented a Three.js orthographic isometric board with procedural terrain, walls, colored zones, spawn ring, cottage goal, and timber towers. Auto-framing, scroll zoom, reset, hover feedback, build/sell, and WebGL fallback are present. Pan and detailed art are not implemented yet. Escape cancels item targeting.
 
 The DOM UI supports create/join links, names, solo/two-seat capacity, spectators, claim/release, reservation countdowns, inherited economy, copy invitation, refresh recovery, leave/rejoin, and reconnect controls. Keyboard coordinate inputs provide board actions without pointer picking. User names render as text, not HTML. No external fonts/assets are fetched.
+
+Added original small woodland creatures, a bounded per-entity snapshot interpolation queue, creature/tower health bars, hover tower range, and a fixed pool of cosmetic shot/breach lines. Meshes persist across gameplay snapshots. Entity visuals reconcile from authoritative state; transient effects never decide kills/damage. Interpolation holds at missing data and snaps across turns to avoid cutting maze corners. Reduced-motion mode uses authoritative positions and omits attack effects. Idle boards avoid continuous rendering.
+
+The HUD shows shared lives, wave/phase, live/incoming creatures, breach count, kills/leaks, host start, seated-player wave start, pause/errors, victory/defeat, and seated-host rematch. Capacity locks after start, finished-match building is disabled, and spectators cannot issue gameplay actions. Complete real-time browser victory/defeat, combat refresh, and mid-wave takeover are covered in the gameplay checks.
 
 Verified three independent browser contexts sharing the board/transferring seats; solo starts downstream; invalid placement preserves gold; refresh restores identity/assets; leave/recreate works. Tests passed against Vite and the built app. Screenshot visually inspected at 1440px width. Touch, physical-device LAN, public internet, pan, and Discord sizing remain unverified/deferred.
 
 - Complete: shared cell/entity/seat contracts, procedural board, DOM lobby, authoritative interaction.
-- Next: movement interpolation, wave/lives HUD, damage/health feedback for milestone 2.
+- Complete: creature interpolation, wave/lives HUD, damage/health feedback, terminal screens and rematch.
+- Complete stage 2.1 A: four tower choices with prices/descriptions and distinct procedural silhouettes; selected range previews; bounded splash rings; blue slowed-creature rings and gold boosted-tower rings. Hover or keyboard inspection shows authoritative current/base stats, aura source, range, owner, and refund. Spectators can edit coordinates and inspect while mutation controls stay disabled.
+- Interaction refinement: individual tower buttons replace the dropdown, with original CSS icons, price/role labels, pressed state, keyboard focus, and responsive two-column layout on narrow screens. Aura previews highlight eligible own-seat grid squares using server-equivalent center distance, excluding the source and occupied support cells; other ranges keep circles. Highlight meshes reuse geometry/materials and a growing pool, hidden on pointer leave and disposed with the board.
+- Economy feedback: the seat's gold updates with authoritative final-hit income during combat. The rules notice explains the default 2-gold bounty for the killing tower's seat plus 20-gold completion bonus for every active seat. Browser economy checks account for current kills and verify refresh/takeover rather than assuming funds stay fixed throughout a wave.
+- Build-zone clarity: stronger green/terracotta surfaces identify seats 1/2, outlined only along zone edges. Unbuildable paths use grey stone with diagonal stripes, and permanent walls use raised grey stone. Inactive zones use the no-build surface. The legend labels both players, paths, walls, and inactive High meadow in solo. Empty-cell inspection identifies zone ownership, shared paths, inactive zones, permanent walls, and out-of-map input. Rendering follows the map's explicit build-zone data and active capacity; placement rules are unchanged.
+- Implemented stage 2.1 B/C client: [three-card choice panel](run-progression.md), ten-second automatic intermissions, choices available through the following wave, boss item/evolution rewards, and manual seat item storage/equipment. Preserve map access and keyboard controls during selection; no forced drag-and-drop or long reveal animations.
 - Expand viewport and keyboard/touch checks; preserve readable ownership during combat.
 - Add pan/cancel behavior before detailed art, when gameplay interaction needs it.
 
 Official references checked by coordinator 2026-12-26: [scene setup](https://threejs.org/manual/pages/creating-a-scene.html), [orthographic camera](https://threejs.org/docs/pages/OrthographicCamera.html). Orthographic projection keeps apparent object size constant across depth, useful for the grid.
+
+## Run progression client — 2026-12-26
+
+Implemented six-wave run presentation and a ten-second automatic intermission. Three individual cards show name, effect, and scope. Offers remain visible and selectable during the following wave, with its end as the deadline and a random choice if missed. The next-wave countdown follows authoritative ticks and visibly freezes during no-controller pause; during combat the UI shows the wave deadline rather than a misleading countdown. Only wave 1 keeps a manual start. Existing keyboard placement and map access remain available while selecting. Reward buttons rebuild when offer ID or available choices change, preserving focused cards across other snapshots.
+
+Boss rewards display items and tower evolution choices. Item reward choices always enter storage. Visible inventory buttons select an item, then a board click equips it to an own compatible tower with an empty slot. There are no coordinate dropdowns. The sidebar lists every seat's card ranks, chosen paths, and last manual/random reward. Item storage lists each instance as a button with its effect. The selected button stays visibly pressed across ordinary snapshots; a targeting notice explains the action, with Cancel and Escape. Foreign, incompatible, occupied and empty targets preserve the selection and consume nothing. Switching to build, sell or another tower type cancels item mode; consumption, seat changes and rematches clear it. Keyboard grid actions and Inspect at cell also assign the selected item. Spectators see disabled item buttons. Board hover marks compatible owned empty targets green. Building never equips stored items automatically. Equipped items stay attached until sale returns them to storage; tower destruction loses them. Spectators inspect storage and the downstream seat's offer but cannot mutate either. Takeover and refresh reconstruct from snapshots; rematch clears the display.
+
+Tower buttons adopt the acquired evolution name; inspection shows the path, equipped item, current/base health and range, and actual derived aura strength. No repair stat is shown because health/repair rewards have been removed. Evolved towers gain an original pennant and equipped towers a mint crystal marker. Boss creatures use a distinct warm-red body material, enlarged silhouette, and persistent health bar. Shared resources are disposed with the board; reduced-motion behavior is retained. Splash rings use authoritative event radius. Placement range previews include owned generic/specific card and path range bonuses capped at eight; built tower previews use authoritative derived stats.
+
+Prior protocol-5 validation included full six-wave browser runs. For the revised client, production build/typecheck and two targeted checkpoint browser scenarios pass, including rarity labels, tower attributes, item-then-tower clicks, invalid targets, spectator restrictions, cancellation, sale/re-equipment and refresh. Full matches were deliberately not rerun. Exact integrated results are recorded in the session log. Balance, small-screen usability, physical devices, public hosting, and Discord remain later checks.
+
+## Faster iteration and reward/inventory refinement — 2026-12-26
+
+Implemented common/uncommon/rare/epic card labels, numeric tier effects from shared definitions, and distinct tier colors (with text labels). Progression summaries include rarity so collected tiers are distinguishable. Card/item descriptions now cover lives and seat income instead of tower durability. Tower selection buttons display current new-build damage, attacks per second, range, and splash/slow/aura effect. A shared client build-stat helper applies seat cards and evolution with simulation caps and supplies placement range previews. The explanatory line states these values precede instance items and nearby positional auras; built-tower inspection remains authoritative.
+
+Validation: `npm run typecheck` passes with the revised contracts. Client files formatted with Prettier. The overseer owns targeted checkpoint browser checks; no complete real-time match suite was run for these UI changes. Touch and small-screen interaction remain future playtests.
+
+## Ability evolutions and path planning — 2026-12-26
+
+Implemented the protocol-7 client for ability-based branches: Rapid Fire/Ember Watchtower, Cinder/Frost Lobber, Ice/Fire Bell and Bounty/War Chime. Tower buttons retain their current build statistics and append the selected ability description; individual inspection includes authoritative aura damage/income, retained slow, Fire Bell damage and full selected-path mechanics. Shared item descriptions follow the revised single-tower bounty rules. Legendary card badges have a separate gold treatment and an explicit text label.
+
+The collapsible **Evolution paths** panel lists both branches for all four tower types. It exposes selected, locked, missing-prerequisite and available states, lists exact base/build-history/path requirements and dependent unlocks, and explains that selection still happens only through boss rewards. It follows the controller's own seat; spectators can inspect a tower to view its seat's tree. Ordinary snapshots preserve the expanded panel and its DOM when eligibility has not changed. Historical Wind chime construction survives sale through server `builtTypes`; other prerequisites use the selected seat paths.
+
+Added static original effect indicators: orange ember above burning creatures, an ice crystal around frozen creatures, pale-blue chilled rings and orange fire-patch discs. The textual live effect summary supplies counts and explains the visual legend. Ground-patch meshes are reused (the simulation limits patches to 64); marker geometry/materials are shared and disposed with the board. Reduced motion keeps static status information and disables existing transient attack motion; no assets or external tools were added.
+
+Validation: changed client files formatted with Prettier and `npm run typecheck` passes with the integrated protocol-7 contracts. Overseer owns targeted checkpoint integration; no full match/browser suite was run by this workstream.
+
+
+## Evolution tree display ? 2026-12-27
+
+Replaced the sidebar list with a full-width collapsible evolution tree below the board and sidebar, as requested. Four illustrated base nodes each fork into two connected evolution nodes. Existing eligibility, selected and locked states remain seat-specific, with text labels and a legend. Cross-tower prerequisites are clickable links to the required base or evolution, with a highlighted destination. Selection remains in boss rewards. On narrow screens the tree uses one column of tower families and scrolls inside its own region. No simulation or protocol changes.
+
+Verified production build/typecheck, existing short two-browser Wall/status check (6.8 seconds, including four evolution groups), and a direct 390px browser check of contained horizontal scrolling, placement below the board, eight branches and Fire Bell prerequisite navigation. Desktop screenshot inspected. No full match or simulation suite rerun.
