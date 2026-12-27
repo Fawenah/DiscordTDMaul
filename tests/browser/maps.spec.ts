@@ -64,7 +64,8 @@ test('Fork camp supports six seats, colored zones, takeover and multiple entranc
     // Refresh transfers host control to the other connected seated player.
     await guest.locator('#start-match').click();
     await owner.locator('#start-wave').click();
-    await expect(owner.locator('#enemy-count')).toHaveText('6');
+    // Two connected players still face the selected six-player population.
+    await expect(owner.locator('#enemy-count')).toHaveText('36');
     expect(errors).toEqual([]);
     // Software-rendered WebGL capture can stall independently of the gameplay
     // assertions above. Request this diagnostic artifact explicitly when needed.

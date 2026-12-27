@@ -47,17 +47,18 @@ const game = createGameServer({
     startingLives: 1000,
     waves: [
       {
-        count: 120,
+        // Twenty per selected player keeps this six-player checkpoint at 120.
+        count: 20,
         health: 10000,
         speed: 1,
         spawnInterval: 0.05,
         reward: 20,
         mix: [
-          { species: 'leafling', count: 24 },
-          { species: 'runner', count: 24 },
-          { species: 'armored', count: 24 },
-          { species: 'regenerator', count: 24 },
-          { species: 'steadfast', count: 24 },
+          { species: 'leafling', count: 4 },
+          { species: 'runner', count: 4 },
+          { species: 'armored', count: 4 },
+          { species: 'regenerator', count: 4 },
+          { species: 'steadfast', count: 4 },
         ],
       },
     ],

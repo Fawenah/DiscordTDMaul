@@ -1,0 +1,167 @@
+:root {
+  color: #233d35;
+  background: #f0ecdf;
+  font:
+    15px system-ui,
+    sans-serif;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  padding: 18px;
+}
+h1 {
+  margin: 0;
+  font-size: 24px;
+}
+h2 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+p {
+  margin: 7px 0;
+}
+header,
+.controls,
+.note,
+#results {
+  margin-bottom: 12px;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+label {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+button,
+select,
+input,
+a {
+  font: inherit;
+}
+button,
+select,
+input {
+  padding: 7px;
+  border: 1px solid #849b89;
+  border-radius: 6px;
+}
+button {
+  cursor: pointer;
+  background: #f8faf2;
+  color: #233d35;
+}
+button:hover {
+  background: #e2ecd9;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button[aria-pressed='true'] {
+  border: 2px solid #467153;
+  background: #d6e8cb;
+}
+input {
+  width: 90px;
+}
+a {
+  color: #2e635b;
+  padding: 6px;
+}
+.note {
+  font-size: 13px;
+  max-width: 1000px;
+}
+#status {
+  font-weight: 650;
+}
+#error {
+  min-height: 20px;
+  color: #a13023;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 330px;
+  gap: 14px;
+}
+#board {
+  height: min(74vh, 750px);
+  min-height: 400px;
+  background: #e5e1cf;
+  border: 1px solid #aeb8a1;
+  border-radius: 10px;
+  overflow: hidden;
+}
+aside {
+  background: #fffdf5;
+  border-radius: 10px;
+  padding: 14px;
+  max-height: 750px;
+  overflow: auto;
+}
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 10px 0;
+}
+#gold {
+  border-left: 7px solid;
+  padding-left: 7px;
+}
+#cell {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+#cell input {
+  width: 58px;
+}
+#inspection {
+  font-size: 13px;
+}
+#rewards button,
+#storage button {
+  margin: 3px;
+  text-align: left;
+}
+#results {
+  overflow: auto;
+}
+table {
+  border-collapse: collapse;
+  background: #fffdf5;
+  width: 100%;
+  margin-top: 8px;
+}
+th,
+td {
+  padding: 6px 9px;
+  border-bottom: 1px solid #d6ddcc;
+  text-align: left;
+  white-space: nowrap;
+}
+@media (max-width: 800px) {
+  body {
+    padding: 9px;
+  }
+  main {
+    grid-template-columns: 1fr;
+  }
+  #board {
+    height: 55vh;
+  }
+  aside {
+    max-height: none;
+  }
+}

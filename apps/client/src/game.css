@@ -295,6 +295,32 @@ body.in-game main {
   line-height: 1.6;
 }
 
+.tower-upgrade {
+  margin: 8px 0;
+  padding: 8px;
+  border: 1px solid #aebda0;
+  border-radius: 6px;
+  background: #e9f1df;
+  font-size: 0.74rem;
+}
+
+.tower-upgrade p {
+  margin: 0 0 6px;
+  line-height: 1.45;
+}
+
+.tower-upgrade #upgrade-selected {
+  width: 100%;
+  padding: 6px 8px;
+  color: #fffdf0;
+  background: #416c56;
+}
+
+.tower-upgrade #tower-upgrade-reason {
+  margin: 6px 0 0;
+  font-size: 0.7rem;
+}
+
 .game-stage .reward-panel {
   position: absolute;
   z-index: 5;

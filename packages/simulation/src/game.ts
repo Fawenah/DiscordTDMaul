@@ -1,5 +1,9 @@
 import {
   SIMULATION_STEP,
+  getTowerUpgradeCost,
+  getTowerLevelPower,
+  getTowerRefund,
+  getTowerUpgradePreview,
   ENEMY_DEFINITIONS,
   type EnemySpecies,
   STARTING_GOLD,
@@ -34,12 +38,14 @@ import {
 } from '@woodland/contracts';
 import { canPlaceTower, starterMap, validateMap } from './index.ts';
 import { Navigation } from './navigation.ts';
+import { BalanceRecorder, type BalanceReport } from './balance.ts';
 import {
   DEFAULT_WAVES,
   MAX_WAVE_CREATURES,
   validateWaveMetadata,
   waveSchedule,
   waveInfo,
+  scaleWave,
 } from './waves.ts';
 export { DEFAULT_WAVES } from './waves.ts';
 
@@ -49,6 +55,7 @@ export interface WaveDefinition {
   description?: string;
   species?: EnemySpecies;
   mix?: { species: EnemySpecies; count: number }[];
+  /** Ordinary monsters per selected player; bosses remain singular. */
   count: number;
   health: number;
   speed: number;
@@ -75,6 +82,7 @@ export interface SimulationOptions {
   enemyDamage?: number;
   enemyAttackInterval?: number;
   seed?: number;
+  collectBalanceDiagnostics?: boolean;
 }
 type Outcome = { ok: boolean; code: string; message: string };
 type BuiltTower = Omit<Tower, 'stats'>;
@@ -84,7 +92,7 @@ interface LiveEnemy extends Omit<Enemy, 'speedMultiplier' | 'slowSourceId'> {
   attackCooldown: number;
   bounty: number;
   leakDamage: number;
-  burnSource: { seatId: number; towerId: string } | null;
+  burnSource: { seatId: number; towerId: string; power: number } | null;
   freezeImmuneTicks: number;
 }
 /** Pure fixed-step game rules. No transport, wall clock, or renderer dependencies. */
@@ -92,6 +100,7 @@ export class GameSimulation {
   readonly map: GameMap;
   private count: number;
   private options: Required<SimulationOptions>;
+  private waves: WaveDefinition[] = [];
   private towers: BuiltTower[] = [];
   private enemies: LiveEnemy[] = [];
   private gold: number[] = [];
@@ -115,9 +124,10 @@ export class GameSimulation {
   private progression: SeatProgression[] = [];
   private intermissionTicks = 0;
   private runSeed = 0;
-  private groundEffects: (GroundEffect & { towerId: string })[] = [];
+  private groundEffects: (GroundEffect & { towerId: string; power: number })[] = [];
   private burst = new Map<string, { remaining: number; ticks: number }>();
   private bountyCarry: number[] = [];
+  private balance: BalanceRecorder | null = null;
 
   constructor(map: GameMap = starterMap, activeSeatCount = 1, options: SimulationOptions = {}) {
     this.map = validateMap(map);
@@ -135,12 +145,14 @@ export class GameSimulation {
       enemyDamage: 50,
       enemyAttackInterval: 0.5,
       seed: 16381,
+      collectBalanceDiagnostics: false,
       ...structuredClone(options),
     };
     for (const [key, value] of Object.entries(this.options))
       if (
         key !== 'waves' &&
         key !== 'seed' &&
+        key !== 'collectBalanceDiagnostics' &&
         !(typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100_000)
       )
         throw new Error(`Invalid simulation option: ${key}`);
@@ -203,6 +215,8 @@ export class GameSimulation {
       )
         throw new Error('Invalid wave definition.');
     }
+    if (typeof this.options.collectBalanceDiagnostics !== 'boolean')
+      throw new Error('Invalid simulation option: collectBalanceDiagnostics');
     this.initialize();
   }
   get phase() {
@@ -220,7 +234,12 @@ export class GameSimulation {
   private fail(code: string, message: string): Outcome {
     return { ok: false, code, message };
   }
+  getBalanceReport(): BalanceReport | null {
+    return this.balance?.report() ?? null;
+  }
   private initialize() {
+    this.waves = this.options.waves.map((wave) => scaleWave(wave, this.count));
+    this.balance = this.options.collectBalanceDiagnostics ? new BalanceRecorder() : null;
     this.towers = [];
     this.groundEffects = [];
     this.burst.clear();
@@ -263,6 +282,7 @@ export class GameSimulation {
     if (this.towers.some((t) => t.seatId >= count))
       return this.fail('SEAT_IN_USE', 'Clear the upstream defenses first.');
     this.count = count;
+    this.waves = this.options.waves.map((wave) => scaleWave(wave, count));
     return this.ok('Room capacity updated.');
   }
   startMatch(): Outcome {
@@ -283,11 +303,12 @@ export class GameSimulation {
   }
   private beginWave() {
     this.wave++;
-    const definition = this.options.waves[this.wave - 1];
+    const definition = this.waves[this.wave - 1];
     this.schedule = waveSchedule(definition);
     this.remaining = definition.count + (definition.boss ? 1 : 0);
     this.spawnClock = 0;
     this.currentPhase = 'wave';
+    this.balance?.begin(this.wave, this.count);
     this.intermissionTicks = 0;
   }
   reset(): Outcome {
@@ -314,6 +335,8 @@ export class GameSimulation {
       id: `tower-${this.matchId}-${++this.entityId}`,
       seatId,
       type: towerType,
+      level: 1,
+      upgradeGold: 0,
       x,
       y,
       health: this.options.towerHealth,
@@ -325,8 +348,32 @@ export class GameSimulation {
       this.progression[seatId].builtTypes.push(towerType);
     const built = this.towers[this.towers.length - 1];
     built.health = this.baseStats(built).maxHealth;
+    this.balance?.register(built.id, built.seatId, built.type);
     this.navigation.clear();
     return this.ok('Tower placed.');
+  }
+  upgradeTower(seatId: number, id: string): Outcome {
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before upgrading.');
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    const tower = this.towers.find((tower) => tower.id === id);
+    if (!tower) return this.fail('TOWER_NOT_FOUND', 'That tower does not exist.');
+    if (tower.seatId !== seatId)
+      return this.fail('NOT_YOUR_TOWER', 'Only towers belonging to your seat can be upgraded.');
+    if (tower.type === 'wall') return this.fail('NOT_UPGRADEABLE', 'Walls cannot be upgraded.');
+    const cost = getTowerUpgradeCost(tower.type, tower.level);
+    if (cost === null) return this.fail('MAX_LEVEL', 'That tower is at maximum level.');
+    if (!getTowerUpgradePreview({ ...tower, stats: this.stats(tower) }))
+      return this.fail(
+        'STATS_CAPPED',
+        'That tower has already reached its upgrade attribute caps.',
+      );
+    if (this.gold[seatId] < cost) return this.fail('INSUFFICIENT_GOLD', 'Not enough gold.');
+    this.gold[seatId] -= cost;
+    tower.level++;
+    tower.upgradeGold += cost;
+    return this.ok(`Tower upgraded to level ${tower.level} for ${cost} gold.`);
   }
   sellTower(seatId: number, id: string): Outcome {
     if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
@@ -335,7 +382,7 @@ export class GameSimulation {
     if (index < 0) return this.fail('TOWER_NOT_FOUND', 'That tower does not exist.');
     if (this.towers[index].seatId !== seatId)
       return this.fail('NOT_YOUR_TOWER', 'You can only sell your seat’s towers.');
-    const refund = Math.floor(TOWER_DEFINITIONS[this.towers[index].type].cost * 0.75);
+    const refund = getTowerRefund(this.towers[index]);
     this.removeTower(this.towers[index], false);
     this.gold[seatId] += refund;
     return this.ok(`Tower sold for ${refund} gold.`);
@@ -346,6 +393,7 @@ export class GameSimulation {
     if (!destroyed && tower.item && tower.itemInstanceId)
       this.progression[tower.seatId].storage.push({ id: tower.itemInstanceId, itemId: tower.item });
     this.towers.splice(index, 1);
+    this.balance?.remove(tower.id);
     this.cooldowns.delete(tower.id);
     this.burst.delete(tower.id);
     this.navigation.clear();
@@ -424,7 +472,10 @@ export class GameSimulation {
     const baseAttackInterval =
       tower.type === 'watchtower' ? this.options.towerInterval : definition.attackInterval;
     const attackRateBonus = Math.min(3, bonuses.attackRate);
+    const levels = tower.type === 'wall' ? 0 : tower.level - 1;
     return {
+      abilityPower:
+        tower.type === 'wall' || tower.type === 'wind-chime' ? 1 : getTowerLevelPower(tower.level),
       auraDamagePercent: tower.variant === 'far-song' ? 0.2 : 0,
       auraIncomePercent:
         tower.variant === 'storm-song'
@@ -439,7 +490,9 @@ export class GameSimulation {
         Math.min(5, 1 + bonuses.damage),
       range: Math.min(
         Math.max(8, tower.type === 'watchtower' ? this.options.towerRange : 8),
-        (tower.type === 'watchtower' ? this.options.towerRange : definition.range) + bonuses.range,
+        (tower.type === 'watchtower' ? this.options.towerRange : definition.range) +
+          bonuses.range +
+          (tower.type === 'dew-bell' || tower.type === 'wind-chime' ? levels * 0.15 : 0),
       ),
       baseAttackInterval,
       attackInterval: baseAttackInterval
@@ -448,8 +501,14 @@ export class GameSimulation {
       attackRateBonus,
       auraSourceId: null,
       splashRadius: Math.min(3, definition.splashRadius + bonuses.splash),
-      slowPercent: Math.min(0.5, definition.slowPercent + bonuses.slow),
-      auraPercent: Math.min(1, definition.auraPercent + bonuses.aura),
+      slowPercent: Math.min(
+        0.5,
+        definition.slowPercent + bonuses.slow + (tower.type === 'dew-bell' ? levels * 0.01 : 0),
+      ),
+      auraPercent: Math.min(
+        1,
+        definition.auraPercent + bonuses.aura + (tower.type === 'wind-chime' ? levels * 0.01 : 0),
+      ),
     };
   }
   private stats(tower: BuiltTower): TowerStats {
@@ -481,6 +540,7 @@ export class GameSimulation {
         : TOWER_DEFINITIONS[tower.type].damage) * 5,
       stats.damage * (1 + damage),
     );
+    stats.damage *= stats.abilityPower;
     stats.auraIncomePercent = income;
     stats.auraDamagePercent = damage;
     stats.attackRateBonus = Math.min(3, stats.attackRateBonus + strongest);
@@ -692,7 +752,7 @@ export class GameSimulation {
   }
   private dealRewards() {
     for (const seat of this.progression.slice(0, this.count)) {
-      const boss = Boolean(this.options.waves[this.wave - 1].boss);
+      const boss = Boolean(this.waves[this.wave - 1].boss);
       const random = this.randomFor(seat.seatId, this.wave);
       const pool = this.shuffle(this.rewardPool(seat, boss), random);
       let choices: RewardChoice[];
@@ -823,7 +883,12 @@ export class GameSimulation {
     direct = false,
   ) {
     if (enemy.health <= 0 || amount <= 0) return;
-    enemy.health -= amount * (direct ? 1 - ENEMY_DEFINITIONS[enemy.species].armorPercent : 1);
+    const effective = Math.min(
+      enemy.health,
+      amount * (direct ? 1 - ENEMY_DEFINITIONS[enemy.species].armorPercent : 1),
+    );
+    enemy.health -= effective;
+    this.balance?.damage(towerId, effective);
     if (enemy.health > 1e-9) return;
     enemy.health = 0;
     this.kills++;
@@ -838,7 +903,9 @@ export class GameSimulation {
     const extra = Math.floor(this.bountyCarry[seatId] / 100);
     this.bountyCarry[seatId] %= 100;
     const item = source?.item ? (ITEM_DEFINITIONS[source.item].bonuses as StatBonuses) : undefined;
-    this.gold[seatId] += enemy.bounty + extra + (item?.killGold ?? 0);
+    const bounty = enemy.bounty + extra + (item?.killGold ?? 0);
+    this.gold[seatId] += bounty;
+    this.balance?.kill(towerId, seatId, bounty);
     this.event('kill', enemy.x, enemy.y);
   }
   private stepAbilities() {
@@ -851,7 +918,7 @@ export class GameSimulation {
         if (enemy.burnSource)
           this.damage(
             enemy,
-            4 * SIMULATION_STEP,
+            4 * enemy.burnSource.power * SIMULATION_STEP,
             enemy.burnSource.seatId,
             enemy.burnSource.towerId,
           );
@@ -860,16 +927,17 @@ export class GameSimulation {
       for (const patch of this.groundEffects)
         if (
           Math.hypot(enemy.x - patch.x, enemy.y - patch.y) <= patch.radius &&
-          (!fire || fire.dps < 5)
+          (!fire || fire.dps < 5 * patch.power)
         )
-          fire = { dps: 5, seatId: patch.seatId, towerId: patch.towerId };
+          fire = { dps: 5 * patch.power, seatId: patch.seatId, towerId: patch.towerId };
       let bell: { dps: number; seatId: number; towerId: string } | null = null;
       for (const tower of this.towers) {
         if (tower.type !== 'dew-bell' || !tower.variant) continue;
         if (Math.hypot(enemy.x - tower.x, enemy.y - tower.y) > this.baseStats(tower).range)
           continue;
-        if (tower.variant === 'wide-dew' && !bell)
-          bell = { dps: 6, seatId: tower.seatId, towerId: tower.id };
+        const power = this.baseStats(tower).abilityPower;
+        if (tower.variant === 'wide-dew' && (!bell || bell.dps < 6 * power))
+          bell = { dps: 6 * power, seatId: tower.seatId, towerId: tower.id };
         if (tower.variant === 'deep-dew' && this.tick % 20 === 0 && !enemy.freezeImmuneTicks) {
           let salt = 0;
           for (const ch of `${tower.id}:${enemy.id}`) salt = Math.imul(salt, 31) + ch.charCodeAt(0);
@@ -897,10 +965,11 @@ export class GameSimulation {
     }
     if (this.phase !== 'wave') return false;
     this.tick++;
-    const wave = this.options.waves[this.wave - 1];
+    this.balance?.tick();
+    const wave = this.waves[this.wave - 1];
     this.spawnClock -= SIMULATION_STEP;
     while (this.remaining > 0 && this.spawnClock <= 1e-9) {
-      // Share the existing wave population across entrances, without multiplying it.
+      // Share the player-scaled population across entrances; entrances add no multiplier.
       const spawn = this.map.spawns[this.spawnCursor++ % this.map.spawns.length];
       const [x, y] = spawn.tile;
       const boss = this.remaining === 1 ? wave.boss : undefined;
@@ -1009,6 +1078,7 @@ export class GameSimulation {
           kind: 'fire',
           seatId: tower.seatId,
           towerId: tower.id,
+          power: stats.abilityPower,
           x: target.x,
           y: target.y,
           radius: stats.splashRadius,
@@ -1020,8 +1090,17 @@ export class GameSimulation {
       for (const victim of victims) {
         this.damage(victim, stats.damage, tower.seatId, tower.id, true);
         if (victim.health > 0 && tower.variant === 'long-watch') {
+          if (
+            !victim.burnTicks ||
+            !victim.burnSource ||
+            victim.burnSource.power <= stats.abilityPower
+          )
+            victim.burnSource = {
+              seatId: tower.seatId,
+              towerId: tower.id,
+              power: stats.abilityPower,
+            };
           victim.burnTicks = 60;
-          victim.burnSource = { seatId: tower.seatId, towerId: tower.id };
         }
         if (victim.health > 0 && tower.variant === 'heavy-stone') victim.chillTicks = 40;
       }
@@ -1091,6 +1170,7 @@ export class GameSimulation {
         }
       }
       if (enemy.fromX === goal[0] && enemy.fromY === goal[1] && enemy.toX === null) {
+        this.balance?.leak(Math.min(this.lives, enemy.leakDamage));
         this.lives -= enemy.leakDamage;
         this.leaks++;
         this.event('leak', enemy.x, enemy.y);
@@ -1114,9 +1194,13 @@ export class GameSimulation {
       this.resolveRewards();
       this.groundEffects = [];
       this.burst.clear();
-      for (let seat = 0; seat < this.count; seat++)
-        this.gold[seat] += wave.reward + this.income(seat, 'waveGold');
-      this.currentPhase = this.wave === this.options.waves.length ? 'victory' : 'betweenWaves';
+      for (let seat = 0; seat < this.count; seat++) {
+        const bonus = wave.reward + this.income(seat, 'waveGold');
+        this.gold[seat] += bonus;
+        this.balance?.bonus(seat, bonus);
+      }
+      this.balance?.complete();
+      this.currentPhase = this.wave === this.waves.length ? 'victory' : 'betweenWaves';
       if (this.currentPhase === 'betweenWaves') {
         this.intermissionTicks = INTERMISSION_TICKS;
         this.dealRewards();
@@ -1126,7 +1210,7 @@ export class GameSimulation {
   }
   getState(): GameplayState {
     return structuredClone({
-      groundEffects: this.groundEffects.map(({ towerId, ...effect }) => effect),
+      groundEffects: this.groundEffects.map(({ towerId, power, ...effect }) => effect),
       matchId: this.matchId,
       tick: this.tick,
       phase: this.phase,
@@ -1161,11 +1245,11 @@ export class GameSimulation {
           0,
         ),
       wave: this.wave,
-      totalWaves: this.options.waves.length,
+      totalWaves: this.waves.length,
       waveInfo: waveInfo(
-        this.options.waves[
+        this.waves[
           Math.min(
-            this.options.waves.length - 1,
+            this.waves.length - 1,
             this.phase === 'lobby' || this.phase === 'betweenWaves'
               ? this.wave
               : Math.max(0, this.wave - 1),

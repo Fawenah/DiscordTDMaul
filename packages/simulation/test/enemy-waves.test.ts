@@ -188,12 +188,12 @@ test('armor does not reduce continuous fire and slow resistance does not weaken 
   assert.equal(frozen.speedMultiplier, 0);
 });
 
-test('mixed species rotate across all entrances without multiplying counts and retain goals', () => {
+test('mixed species scale by selected players and rotate across entrances retaining goals', () => {
   const fork = getMap('fork-in-the-road');
   const mixed: WaveDefinition = {
     ...plain,
     count: 6,
-    speed: 1,
+    speed: 0.1,
     mix: [
       { species: 'runner', count: 3 },
       { species: 'armored', count: 3 },
@@ -202,24 +202,24 @@ test('mixed species rotate across all entrances without multiplying counts and r
   const game = new GameSimulation(fork, 6, { waves: [mixed] });
   game.startMatch();
   game.startWave();
-  for (let i = 0; i < 6; i++) game.step();
+  for (let i = 0; i < 36; i++) game.step();
   const state = game.getState();
   assert.equal(state.remainingToSpawn, 0);
   assert.deepEqual(
     state.enemies.map((e) => e.species),
-    waveSchedule(mixed),
+    Array.from({ length: 6 }, () => waveSchedule(mixed)).flat(),
   );
   assert.deepEqual(
     state.enemies.map((e) => [e.fromX, e.fromY]),
-    fork.spawns.map((s) => s.tile),
+    Array.from({ length: 6 }, () => fork.spawns.map((s) => s.tile)).flat(),
   );
   assert.deepEqual(
     state.enemies.map((e) => e.goalId),
-    fork.spawns.map((s) => s.goalId),
+    Array.from({ length: 6 }, () => fork.spawns.map((s) => s.goalId)).flat(),
   );
   assert.equal(
     state.waveInfo?.creatures.reduce((sum, e) => sum + e.count, 0),
-    6,
+    36,
   );
 });
 

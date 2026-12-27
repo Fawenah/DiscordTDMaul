@@ -5,7 +5,8 @@ export * from './enemies.ts';
 export * from './towers.ts';
 export * from './progression.ts';
 export * from './state-stream.ts';
-export const PROTOCOL_VERSION = 12;
+export * from './tower-upgrades.ts';
+export const PROTOCOL_VERSION = 13;
 export const MAX_SEATS = 9;
 export const ROOM_TYPE = 'garden';
 export interface ServerHealth {
@@ -54,6 +55,8 @@ export interface MapCatalog {
 }
 export interface Tower {
   id: string;
+  level: number;
+  upgradeGold: number;
   seatId: number;
   type: TowerType;
   x: number;
@@ -162,6 +165,7 @@ export type Action =
   | { type: 'releaseSeat' }
   | { type: 'placeTower'; x: number; y: number; towerType: TowerType }
   | { type: 'sellTower'; towerId: string }
+  | { type: 'upgradeTower'; towerId: string }
   | { type: 'setCapacity'; count: number }
   | { type: 'startMatch' }
   | { type: 'startWave' }

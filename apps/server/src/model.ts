@@ -36,7 +36,7 @@ const identifier = (v: unknown): v is string =>
   typeof v === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(v);
 const integer = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v);
 
-function parseCommand(raw: unknown): Command | null {
+export function parseCommand(raw: unknown): Command | null {
   if (
     !object(raw) ||
     !exact(raw, ['protocolVersion', 'id', 'action']) ||
@@ -67,6 +67,7 @@ function parseCommand(raw: unknown): Command | null {
       action = { type: a.type, x: a.x, y: a.y, towerType: a.towerType };
       break;
     case 'sellTower':
+    case 'upgradeTower':
       if (!exact(a, ['type', 'towerId']) || !identifier(a.towerId)) return null;
       action = { type: a.type, towerId: a.towerId };
       break;
@@ -350,6 +351,7 @@ export class LobbyModel {
       return this.game.chooseReward(owned.id, action.offerId, action.choiceId, action.towerId);
     if (action.type === 'equipItem')
       return this.game.equipItem(owned.id, action.itemId, action.towerId);
+    if (action.type === 'upgradeTower') return this.game.upgradeTower(owned.id, action.towerId);
     if (action.type === 'placeTower') {
       return this.game.placeTower(owned.id, action.x, action.y, action.towerType);
     }

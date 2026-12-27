@@ -99,6 +99,7 @@ export function isTowerType(value: unknown): value is TowerType {
   return typeof value === 'string' && Object.hasOwn(TOWER_DEFINITIONS, value);
 }
 export interface TowerStats {
+  abilityPower: number;
   auraDamagePercent: number;
   auraIncomePercent: number;
   damageAuraSourceId: string | null;

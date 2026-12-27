@@ -1,7 +1,7 @@
 import { ENEMY_SPECIES, type EnemySpecies, type WaveInfo } from '@woodland/contracts';
 import type { WaveDefinition } from './game.ts';
 
-/** Server-owned wave configuration bound, including local density checkpoints. */
+/** Per-player wave configuration bound, including local density checkpoints. */
 export const MAX_WAVE_CREATURES = 600;
 
 const wave = (
@@ -25,7 +25,7 @@ const wave = (
   ...extra,
 });
 
-/** Base health/speed are multiplied by species profiles; populations are shared across entrances. */
+/** Counts are per selected player; populations are shared across entrances. */
 export const DEFAULT_WAVES: WaveDefinition[] = [
   wave('Meadow', 'First footsteps', 'Steady leaflings scout the glade.', 6, 22, 'leafling', {
     spawnInterval: 0.65,
@@ -197,6 +197,16 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     },
   ),
 ];
+
+/** Scale from immutable per-player definitions, never from connected controllers or spawn count. */
+export function scaleWave(w: WaveDefinition, players: number): WaveDefinition {
+  return {
+    ...w,
+    count: w.count * players,
+    mix: w.mix?.map((entry) => ({ ...entry, count: entry.count * players })),
+    boss: w.boss ? { ...w.boss, health: w.boss.health * players } : undefined,
+  };
+}
 
 export function validateWaveMetadata(w: WaveDefinition) {
   const species = (value: unknown) =>

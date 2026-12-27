@@ -98,3 +98,15 @@ Node/npm/Git are available. Proposed tools are free/open-source; no extra GUI pr
 Remote play needs a reachable backend with WebSocket support, HTTPS/WSS, and a running server process. Choose hosting in milestone 3 after checking current limits/costs. Static hosting alone cannot run our authoritative server. Installing tools does not authorize publishing or spending money.
 
 Discord Activities are embedded web apps; their documented proxy/URL-mapping requirements make integration a delivery adapter, not a substitute for our server. Official sources checked 2026-12-26: [Activities overview](https://docs.discord.com/developers/activities/overview), [networking](https://docs.discord.com/developers/activities/development-guides/networking).
+
+## Paid levels and local balance workbench - 2026-12-27
+
+Implemented individual tower levels and a separate local balance workbench. Protocol 13 adds tower level/paid spending and the authoritative upgrade command. Inspect an own non-Wall tower to buy a level; prices scale by 1.6, damage power grows additively by 20% per level, support towers gain bounded slow/aura and range, and level 20 is the ceiling. Levels never repair or increase health. Selling refunds 75% of build cost plus paid spending; cards/evolutions remain seat-owned and distinct. See [the formulas and workbench guide](balance-workbench.md).
+
+The local workbench is implemented, not deployed: npm run workbench starts a loopback-only tool with seeded opening/boss/late presets, test gold and example defenses, pause/1x/2x/4x, normal gameplay commands, per-wave/tower/seat measurements and diagnostic export. Reset reconstructs the loaded preset, not a custom save. Fresh progression and test budgets are explicit. It uses the real simulation with optional bounded metrics; ordinary camps do not collect them. Support uptime and true multiplayer fairness remain unmeasured.
+
+Next: use repeated seeded runs to tune costs, level benefits and the fifteen-wave curve, then validate with people. External multiplayer playtesting, container execution and Discord integration remain outstanding.
+
+## Selected-player difficulty - 2026-12-27
+
+Implemented ordinary wave/species count scaling by the chosen player count; bosses stay singular with proportional health. Difficulty freezes at match start, ignores current controllers/empty seats, and persists through rematch. The workbench uses the same rule. Next: use seeded configurations to tune the resulting multiplayer economy, encounter duration and boss strength; this change establishes the requested scaling rather than proving balance.

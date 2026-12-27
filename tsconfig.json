@@ -16,6 +16,7 @@
     "packages/**/*.ts",
     "tests/**/*.ts",
     "scripts/**/*.ts",
+    "tools/**/*.ts",
     "playwright.config.ts"
   ]
 }

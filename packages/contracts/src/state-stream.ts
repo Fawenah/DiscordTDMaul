@@ -71,6 +71,8 @@ const enemyKeys = [
   'slowSourceId',
 ] as const satisfies readonly (keyof Omit<Enemy, 'id'>)[];
 const towerKeys = [
+  'level',
+  'upgradeGold',
   'seatId',
   'type',
   'x',

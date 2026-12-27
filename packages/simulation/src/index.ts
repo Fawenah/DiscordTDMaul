@@ -309,3 +309,5 @@ export {
   type SimulationOptions,
   type WaveDefinition,
 } from './game.ts';
+
+export type { BalanceReport, BalanceWave, TowerBalance, SeatBalance } from './balance.ts';

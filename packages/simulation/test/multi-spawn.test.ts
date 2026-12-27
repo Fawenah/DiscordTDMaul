@@ -31,10 +31,10 @@ const splitGoals: GameMap = {
   ],
 };
 
-test('six-seat Fork distributes a fixed wave across every entrance and retains seat economy', () => {
+test('six-seat Fork distributes the player-scaled wave across entrances and retains seat economy', () => {
   const map = getMap('fork-in-the-road');
   const game = new GameSimulation(map, 6, {
-    waves: [{ count: 6, health: 100, speed: 1, spawnInterval: 0.05, reward: 20 }],
+    waves: [{ count: 1, health: 100, speed: 1, spawnInterval: 0.05, reward: 20 }],
   });
   assert.equal(game.placeTower(5, ...map.buildZones[5].tiles[0], 'wall').ok, true);
   assert.equal(game.placeTower(0, ...map.buildZones[5].tiles[1], 'wall').ok, false);

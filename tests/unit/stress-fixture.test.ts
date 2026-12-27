@@ -8,6 +8,7 @@ test('browser stress fixtures contain genuine stable 120/300/600 creature checkp
     assert.equal(fixture.snapshots.length, 11);
     for (const snapshot of fixture.snapshots) {
       assert.equal(snapshot.enemies.length, count);
+      assert.equal(snapshot.activeSeatCount, 6);
       assert.equal(new Set(snapshot.enemies.map((enemy) => enemy.id)).size, count);
       assert.equal(new Set(snapshot.enemies.map((enemy) => enemy.species)).size, 5);
       assert.equal(snapshot.towers.length, 48);

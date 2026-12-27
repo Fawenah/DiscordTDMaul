@@ -9,6 +9,7 @@ import {
 import { GameSimulation, getMap } from '@woodland/simulation';
 
 const species: EnemySpecies[] = ['leafling', 'runner', 'armored', 'regenerator', 'steadfast'];
+const selectedPlayers = 6;
 export function summary(values: number[]) {
   const sorted = values.toSorted((a, b) => a - b);
   const percentile = (fraction: number) => sorted[Math.ceil(sorted.length * fraction) - 1] ?? 0;
@@ -18,19 +19,23 @@ export function summary(values: number[]) {
 /** Ordinary, deterministic simulation steps only; no private-state injection. */
 export function createStressFixture(count: number, durationSeconds: number) {
   assert.ok([120, 300, 600].includes(count));
+  // Gameplay wave counts are per selected player; retain the historical total
+  // population and six-zone tower layout for comparable density measurements.
+  const perPlayerCount = count / selectedPlayers;
+  assert.ok(Number.isInteger(perPlayerCount / species.length));
   const map = getMap('fork-in-the-road');
-  const simulation = new GameSimulation(map, 6, {
+  const simulation = new GameSimulation(map, selectedPlayers, {
     seed: 42,
     startingGold: 500,
     startingLives: 1000,
     waves: [
       {
-        count,
+        count: perPlayerCount,
         health: 100000,
         speed: 0.1,
         spawnInterval: 0.05,
         reward: 20,
-        mix: species.map((value) => ({ species: value, count: count / species.length })),
+        mix: species.map((value) => ({ species: value, count: perPlayerCount / species.length })),
       },
     ],
   });
@@ -58,7 +63,7 @@ export function createStressFixture(count: number, durationSeconds: number) {
       revision: revision++,
       roomId: 'local-browser-stress',
       map,
-      activeSeatCount: 6,
+      activeSeatCount: selectedPlayers,
       hostId: 'stress-0',
       paused: false,
       serverTime: state.tick * 50,

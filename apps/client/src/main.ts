@@ -12,6 +12,10 @@ import {
   SIMULATION_STEP,
   RARITY_DEFINITIONS,
   SnapshotReceiver,
+  getTowerUpgradeCost,
+  getTowerUpgradePreview,
+  getTowerRefund,
+  type Tower,
   type StateMessage,
   type RewardChoice,
   type VariantId,
@@ -49,6 +53,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <form id="join-form" class="join-form">
         <label>Your name<input id="player-name" name="name" maxlength="24" required autocomplete="nickname" placeholder="A woodland wanderer"></label>
         <label>Active seats<select id="capacity"><option value="2">Two friends</option><option value="1">Solo · village glade</option></select></label>
+        <p class="muted">The selected player count scales monster numbers and boss health, even with empty seats. Choose more players for a harder solo run.</p>
         <label>Map for new camp<select id="map-select" disabled><option>Loading maps…</option></select></label>
         <p id="map-summary" class="muted" aria-live="polite"></p><button id="retry-maps" type="button" hidden>Reload maps</button>
         <button id="create-room" class="primary" type="button" disabled>Create a camp</button>
@@ -383,6 +388,7 @@ function refreshInspection() {
     snapshot?.towers.find((t) => t.x === inspectedCell![0] && t.y === inspectedCell![1]);
   const panel = el('tower-inspection');
   el('inspection-panel').hidden = !snapshot || (!tower && !inspectionPinned);
+  refreshTowerUpgrade(tower || null);
   el('sell-selected').hidden = !tower || tower.seatId !== ownSeat()?.id;
   el<HTMLButtonElement>('sell-selected').disabled =
     !connected ||
@@ -408,13 +414,86 @@ function refreshInspection() {
       : definition.role === 'attack'
         ? `${stats.damage} damage (base ${definition.damage})${stats.splashRadius ? ` · splash radius ${stats.splashRadius}, up to ${definition.maxTargets} targets` : ''} · fires every ${stats.attackInterval.toFixed(2)}s (base ${stats.baseAttackInterval.toFixed(2)}s) · attack speed +${Math.round(stats.attackRateBonus * 100)}% total${source ? ` · aura from ${TOWER_DEFINITIONS[source.type].name} at ${source.x}, ${source.y}` : ' · no aura source'}`
         : tower.type === 'dew-bell'
-          ? `Slows creatures by ${Math.round(stats.slowPercent * 100)}% while in range · strongest slow only${tower.variant === 'wide-dew' ? ' · 6 fire damage per second' : ' · no direct damage'}`
+          ? `Slows creatures by ${Math.round(stats.slowPercent * 100)}% while in range · strongest slow only${tower.variant === 'wide-dew' ? ` · ${Number((6 * stats.abilityPower).toFixed(2))} fire damage per second` : ' · no direct damage'}`
           : `Nearby attack towers in ${owner} attack ${Math.round(stats.auraPercent * 100)}% faster${stats.auraDamagePercent ? ` · +${Math.round(stats.auraDamagePercent * 100)}% damage aura` : ''}${stats.auraIncomePercent ? ` · +${Number((stats.auraIncomePercent * 100).toFixed(1))}% kill bounty aura` : ''} · strongest of each aura only`;
-  const refund = Math.floor(definition.cost * 0.75);
-  panel.textContent = `${tower.variant ? VARIANT_DEFINITIONS[tower.variant].name : definition.name} · ${owner} · cell ${tower.x}, ${tower.y} · ${Math.round(tower.health)} / ${Math.round(stats.maxHealth)} health (base ${definition.health}) · range ${stats.range.toFixed(2)} (base ${definition.range}) · ${effects}${tower.variant ? ` · ${VARIANT_DEFINITIONS[tower.variant].description}` : ''} · ${tower.type === 'wall' ? 'No item slots' : tower.item ? `Item: ${ITEM_DEFINITIONS[tower.item].name} · ${ITEM_DEFINITIONS[tower.item].description} · returned to storage on sale; lost on destruction` : 'No item equipped'} · sell refund ${refund} gold`;
+  const refund = getTowerRefund(tower);
+  const variantDescription = tower.variant
+    ? VARIANT_DEFINITIONS[tower.variant].description.replace(
+        /([456]) damage\/second/,
+        (_, damage: string) =>
+          `${Number((Number(damage) * stats.abilityPower).toFixed(2))} damage/second`,
+      )
+    : '';
+  panel.textContent = `${tower.variant ? VARIANT_DEFINITIONS[tower.variant].name : definition.name} · Level ${tower.level} · ${owner} · cell ${tower.x}, ${tower.y} · ${Math.round(tower.health)} / ${Math.round(stats.maxHealth)} health (base ${definition.health}) · range ${stats.range.toFixed(2)} (base ${definition.range}) · ${effects}${variantDescription ? ` · ${variantDescription}` : ''} · ${tower.type === 'wall' ? 'No item slots' : tower.item ? `Item: ${ITEM_DEFINITIONS[tower.item].name} · ${ITEM_DEFINITIONS[tower.item].description} · returned to storage on sale; lost on destruction` : 'No item equipped'} · sell refund ${refund} gold`;
   el('sell-mode').textContent = `Sell · ${refund} gold`;
   el('sell-selected').textContent = `Sell tower · ${refund} gold`;
   el('grid-inspection').textContent = panel.textContent;
+}
+
+function refreshTowerUpgrade(tower: Tower | null) {
+  const section = el('tower-upgrade');
+  const button = el<HTMLButtonElement>('upgrade-selected');
+  // Only an explicitly selected tower can be purchased; hovering never retargets a purchase.
+  section.hidden =
+    !tower || !inspectionPinned || tower.seatId !== ownSeat()?.id || tower.type === 'wall';
+  button.dataset.towerId = section.hidden ? '' : tower!.id;
+  if (section.hidden || !tower) return;
+  const cost = getTowerUpgradeCost(tower.type, tower.level);
+  const next = getTowerUpgradePreview(tower);
+  const changes: string[] = [];
+  const number = (value: number) => String(Number(value.toFixed(2)));
+  if (next) {
+    if (tower.stats.damage !== next.damage)
+      changes.push(`Dmg: ${number(tower.stats.damage)} → ${number(next.damage)}`);
+    if (tower.stats.slowPercent !== next.slowPercent)
+      changes.push(
+        `Slow: ${number(tower.stats.slowPercent * 100)}% → ${number(next.slowPercent * 100)}%`,
+      );
+    if (tower.stats.auraPercent !== next.auraPercent)
+      changes.push(
+        `Speed aura: ${number(tower.stats.auraPercent * 100)}% → ${number(next.auraPercent * 100)}%`,
+      );
+    if (tower.stats.range !== next.range)
+      changes.push(`Range: ${number(tower.stats.range)} → ${number(next.range)}`);
+    const abilityDamage =
+      tower.variant === 'long-watch'
+        ? 4
+        : tower.variant === 'scatter-stone'
+          ? 5
+          : tower.variant === 'wide-dew'
+            ? 6
+            : 0;
+    if (abilityDamage)
+      changes.push(
+        `Fire Dmg/s: ${number(abilityDamage * tower.stats.abilityPower)} → ${number(abilityDamage * next.abilityPower)}`,
+      );
+  }
+  el('tower-upgrade-preview').textContent = next
+    ? `Level ${tower.level} → ${tower.level + 1} · ${changes.join(' · ')}. This tower only.`
+    : `Level ${tower.level} · ${cost === null ? 'Maximum level reached.' : 'All upgrade effects are capped.'}`;
+  const reason =
+    cost === null
+      ? 'Maximum level reached.'
+      : !next
+        ? 'All upgrade effects are capped.'
+        : !connected
+          ? 'Reconnect to upgrade.'
+          : snapshot?.simulationError
+            ? 'Upgrades unavailable while the simulation has an error.'
+            : snapshot?.phase === 'victory' || snapshot?.phase === 'defeat'
+              ? 'This run has ended.'
+              : (ownSeat()?.gold ?? 0) < cost
+                ? `Need ${cost - (ownSeat()?.gold ?? 0)} more gold.`
+                : '';
+  button.disabled = !!reason;
+  button.textContent =
+    cost === null
+      ? 'Maximum level'
+      : !next
+        ? 'Upgrade effects capped'
+        : `Upgrade to level ${tower.level + 1} · ${cost} gold`;
+  el('tower-upgrade-reason').textContent = reason;
+  el('tower-upgrade-reason').hidden = !reason;
 }
 
 function updateEvolutionPaths() {
@@ -730,7 +809,7 @@ function updateProgression() {
         footer.append(line);
       }
       const note = document.createElement('small');
-      note.textContent = 'Tower values before items & nearby auras';
+      note.textContent = 'Level 1 values before items & nearby auras';
       footer.append(note);
       button.append(footer);
     }
@@ -846,7 +925,7 @@ function updateUI() {
         : 'Sell at cell';
   el('build-mode').textContent = `Build · ${TOWER_DEFINITIONS[selectedTower].cost} gold`;
   el('tower-description').textContent =
-    `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} Button stats include your cards and evolution, before items or nearby auras.`;
+    `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} New towers start at level 1. Button stats include your cards and evolution, before items or nearby auras.`;
   refreshInspection();
   el('recovery').hidden = connected || !recoveryMessage;
   el<HTMLButtonElement>('retry').disabled = connecting;
@@ -1261,6 +1340,12 @@ el('sell-selected').addEventListener('click', () => {
       (tower) => tower.x === inspectedCell![0] && tower.y === inspectedCell![1],
     );
   if (tower && tower.seatId === ownSeat()?.id) send({ type: 'sellTower', towerId: tower.id });
+});
+el('upgrade-selected').addEventListener('click', () => {
+  const button = el<HTMLButtonElement>('upgrade-selected');
+  const tower = snapshot?.towers.find((value) => value.id === button.dataset.towerId);
+  if (!button.disabled && inspectionPinned && tower && tower.seatId === ownSeat()?.id)
+    send({ type: 'upgradeTower', towerId: tower.id });
 });
 el('hide-rewards').addEventListener('click', () => {
   dismissedRewardKey = el('reward-panel').dataset.displayKey ?? '';

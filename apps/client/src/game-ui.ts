@@ -40,6 +40,7 @@ export const gameMarkup = `
     <section id="inspection-panel" class="inspection-panel" aria-label="Selected tower" hidden>
       <div class="panel-heading"><h2>On the grid</h2><button id="clear-inspection" aria-label="Close tower details">×</button></div>
       <div id="tower-inspection" class="tower-inspection" aria-label="Tower inspection"></div>
+      <section id="tower-upgrade" class="tower-upgrade" aria-label="Individual tower upgrade" hidden><p id="tower-upgrade-preview"></p><button id="upgrade-selected">Upgrade tower</button><p id="tower-upgrade-reason" class="muted"></p></section>
       <button id="sell-selected" hidden>Sell tower</button>
     </section>
     <section id="reward-panel" class="reward-panel" aria-label="Wave rewards" hidden>
@@ -60,7 +61,7 @@ export const gameMarkup = `
   <dialog id="camp-dialog" class="game-dialog" aria-labelledby="camp-heading">
     <header class="dialog-heading"><h2 id="camp-heading">Camp & friends</h2>${closeButton}</header>
     <p class="dialog-feedback" role="status" hidden></p><div class="camp-columns"><section><div class="panel-heading"><h3>A place for everyone</h3><span id="viewer-count" class="badge"></span></div><p class="muted">A seat keeps its towers, gold and upgrades. Take over and carry on.</p><div id="seats"></div><button id="spectate" class="wide">Release seat & spectate</button><div id="host-controls" hidden><label>Active seats<select id="room-capacity"></select></label></div></section>
-    <section><h3>Invite a friend</h3><p class="muted">New arrivals spectate until they choose an available seat.</p><label>Invitation link<div class="invite"><input id="invite-link" readonly><button id="copy-link" type="button">Copy</button></div></label><p id="room-code" class="room-code"></p><button id="leave-room" class="danger wide">Leave camp</button></section></div>
+    <section><h3>Invite a friend</h3><p class="muted">New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.</p><label>Invitation link<div class="invite"><input id="invite-link" readonly><button id="copy-link" type="button">Copy</button></div></label><p id="room-code" class="room-code"></p><button id="leave-room" class="danger wide">Leave camp</button></section></div>
   </dialog>
   <dialog id="paths-dialog" class="game-dialog" aria-labelledby="paths-heading">
     <header class="dialog-heading"><h2 id="paths-heading">Evolution tree</h2>${closeButton}</header>
