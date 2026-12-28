@@ -6,7 +6,7 @@ export * from './towers.ts';
 export * from './progression.ts';
 export * from './state-stream.ts';
 export * from './tower-upgrades.ts';
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 15;
 export const MAX_SEATS = 9;
 export const ROOM_TYPE = 'garden';
 export interface ServerHealth {
@@ -29,7 +29,18 @@ export const SIMULATION_STEP = 0.05;
 export type MatchPhase = 'lobby' | 'betweenWaves' | 'wave' | 'victory' | 'defeat';
 
 export type Tile = [number, number];
+export type GameMode = 'team' | 'competitive';
+export interface SeatLife {
+  seatId: number;
+  lives: number;
+  maxLives: number;
+  status: 'waiting' | 'alive' | 'eliminated' | 'inactive';
+  eliminatedWave: number | null;
+  eliminatedTick: number | null;
+}
 export interface GameMap {
+  mode?: GameMode;
+  lanes?: { seatId: number; spawnId: string; goalId: string }[];
   schemaVersion: 1;
   id: string;
   name: string;
@@ -42,6 +53,7 @@ export interface GameMap {
   goals: { id: string; tile: Tile }[];
 }
 export interface MapSummary {
+  mode: GameMode;
   id: string;
   name: string;
   width: number;
@@ -108,6 +120,9 @@ export interface GroundEffect {
   remainingTicks: number;
 }
 export interface GameplayState {
+  mode: GameMode;
+  seatLives: SeatLife[];
+  winnerSeatIds: number[];
   waveInfo: WaveInfo | null;
   groundEffects: GroundEffect[];
   matchId: number;
@@ -170,6 +185,7 @@ export type Action =
   | { type: 'startMatch' }
   | { type: 'startWave' }
   | { type: 'chooseReward'; offerId: string; choiceId: string; towerId?: string }
+  | { type: 'rerollReward'; offerId: string }
   | { type: 'equipItem'; itemId: string; towerId: string }
   | { type: 'resetMatch' };
 export interface Command {

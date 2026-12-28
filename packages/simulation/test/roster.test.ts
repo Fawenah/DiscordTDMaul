@@ -243,14 +243,25 @@ test('stone splash damages a cluster but caps each shot at eight distinct creatu
   advance(g, 1);
   assert.equal(shots(g).length, 2);
   const damage = g.getState().enemies.map((enemy) => before.get(enemy.id)! - enemy.health);
-  assert.equal(damage.filter((amount) => amount === 12).length, 8);
+  assert.equal(
+    damage.filter((amount) => amount === TOWER_DEFINITIONS['stone-lobber'].damage).length,
+    8,
+  );
   assert.equal(damage.filter((amount) => amount === 0).length, 4);
   assert.equal(g.getState().combatEvents.filter((event) => event.kind === 'splash').length, 2);
 });
 
 test('splash kills each creature once and completes the wave without leaks', () => {
   const g = create({
-    waves: [{ count: 6, health: 12, speed: 0.05, spawnInterval: 0.05, reward: 17 }],
+    waves: [
+      {
+        count: 6,
+        health: TOWER_DEFINITIONS['stone-lobber'].damage,
+        speed: 0.05,
+        spawnInterval: 0.05,
+        reward: 17,
+      },
+    ],
   });
   assert.equal(g.placeTower(0, 2, 2, 'stone-lobber').ok, true);
   begin(g);
@@ -273,11 +284,17 @@ test('stone splash leaves creatures outside the impact radius undamaged', () => 
   begin(g);
   advance(g, 28);
   const first = g.getState().enemies[0];
-  assert.equal(first.health, 988);
+  assert.equal(first.health, 1000 - TOWER_DEFINITIONS['stone-lobber'].damage);
   advance(g, 1);
   const state = g.getState();
   assert.equal(shots(g).length, 2);
   assert.equal(state.enemies.length, 2);
-  assert.equal(state.enemies.find((enemy) => enemy.id === first.id)!.health, 988);
-  assert.equal(state.enemies.find((enemy) => enemy.id !== first.id)!.health, 988);
+  assert.equal(
+    state.enemies.find((enemy) => enemy.id === first.id)!.health,
+    1000 - TOWER_DEFINITIONS['stone-lobber'].damage,
+  );
+  assert.equal(
+    state.enemies.find((enemy) => enemy.id !== first.id)!.health,
+    1000 - TOWER_DEFINITIONS['stone-lobber'].damage,
+  );
 });

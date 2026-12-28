@@ -2,7 +2,7 @@
 
 A fresh cooperative maze tower defense game, built for browser multiplayer first and a Discord Activity later. Players occupy seats, build defenses in their zones, and shape enemy routes toward a shared village.
 
-The implementation has a fifteen-wave run for solo or map-supported groups up to six active players plus spectators, with upgrade cards, bosses at waves 5, 10 and 15, items, and tower evolution chains. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain.
+The implementation has a fifteen-wave team run for solo or map-supported groups up to six active players plus spectators, with upgrade cards, bosses at waves 5, 10 and 15, items, and tower evolution chains. Competitive survival supports up to five isolated lanes with individual lives and a last-survivor winner. Git history and the [reference minimap](project-planning/wc3_maulTD_minimap_example_9players.jpg) remain.
 
 Start with the [staged plan](project-planning/roadmap.md) and [decisions](project-planning/decisions.md). Workstream records:
 
@@ -12,6 +12,7 @@ Start with the [staged plan](project-planning/roadmap.md) and [decisions](projec
 - [Session log](project-planning/session-log.md)
 - [Run progression and tower variety](project-planning/run-progression.md)
 - [Paid tower levels and local balance workbench](project-planning/balance-workbench.md)
+- [Competitive survival and lane maps](project-planning/competitive-mode.md)
 
 Implemented stack: TypeScript, Node.js, Colyseus, Vite, and Three.js. Create a camp with the selected map's supported player count, invite friends, spectate, and build/sell towers in your seat's zone. Fork in the Road supports one through six active seats; the original layouts support one or two. Refresh restores your seat; releasing it lets another player inherit its towers and gold. An unexpected disconnect reserves control for 60 seconds before takeover becomes available.
 
@@ -42,7 +43,7 @@ Reward cards appear over the board. **Later** hides them so you can keep buildin
 4. The seated host clicks **Start match**. Active seats are now fixed until rematch. Any seated player clicks **Start wave 1** when ready. All later waves begin automatically after a **10-second intermission**.
 5. Towers fire automatically. Creatures walk around towers when they can; a complete blockade makes them attack adjacent towers until they can get through. Permanent walls stay intact. Building over either end of a creature's current step is rejected.
 6. Each ordinary creature kill immediately earns **2 gold for the seat whose tower lands the final hit**, including damage over time. Escaped creatures cost one shared life and give no gold. Bosses at waves 5, 10 and 15 carry larger bounties and cost three lives on escape. Survive fifteen waves to win; lose at zero lives. Completing a wave grants a **20-gold bonus to every active seat**, including vacant seats. **Sell** refunds 75% of the tower's price, rounded down.
-7. After ordinary waves choose **one of three cards** for your seat; it upgrades existing and future matching towers for this run. After bosses at waves 5 and 10 choose an **item or tower evolution**; the final boss ends the run. You have until **the following wave ends** to choose, including during combat. An unchosen reward is selected randomly at that deadline. The 10-second wave break runs independently. Offers include generic rewards and rewards compatible with the towers that seat currently has built; selling the last tower of a type removes its unusable choices. Tower-affecting cards show matching built types and concise changes such as `Dmg: 8 → 8.64` at the bottom. These are seat-level tower values before items and nearby auras; capped values are labelled.
+7. After ordinary waves choose **one of three cards** for your seat; it upgrades existing and future matching towers for this run. After bosses at waves 5 and 10 choose an **item or tower evolution**; the final boss ends the team run. Boss offers always include an eligible evolution when one is available, including after rerolling or building a tower that unlocks one while the offer is open. Each seat has **three rerolls per run**, shared between ordinary cards and boss rewards; the reward panel shows how many remain. Rerolling preserves the deadline and does not reset the wave timer. You have until **the following wave ends** to choose, including during combat. An unchosen reward is selected randomly at that deadline. The 10-second wave break runs independently. Offers include generic rewards and rewards compatible with the towers that seat currently has built; selling the last tower of a type removes its unusable choices. Tower-affecting cards show matching built types and concise changes such as `Dmg: 7 → 7.42` at the bottom. These are level-1 tower values before items and nearby auras; capped values are labelled.
 8. Item rewards enter visible **item storage**. Click an item, then click a compatible own tower with an empty slot. Cancel with Escape or the cancel button; invalid targets keep the item selected. Keyboard grid actions also support equipment. Items never equip automatically. To move an equipped item, **sell its tower**, returning that exact item to storage, then select and equip it elsewhere. Destruction loses the item. Evolution affects existing/future own towers of that type; choosing one branch excludes the other for this run.
 9. Refresh to reconnect, or release a seat for a replacement to inherit its exact defenses, gold, cards, items, paths, and unresolved offer. Combat and reward countdowns pause when no seat has a connected controller, then resume without catching up on paused time.
 10. After victory or defeat, the seated host can click **Start rematch**. It clears defenses, creatures, waves, economy and progression, gives the run a new reward seed, and preserves seats and the room invitation.
@@ -65,8 +66,8 @@ Four upgradeable tower types and a simple Wall are implemented:
 
 | Tower | Cost / refund | Effect |
 | --- | --- | --- |
-| Watchtower | 20 / 15 | 8 damage every 0.65 seconds; range 3.2 |
-| Stone lobber | 35 / 26 | 12 damage every 1.4 seconds; range 3.5; splash radius 1.25, up to 8 targets |
+| Watchtower | 20 / 15 | 7 damage every 0.65 seconds; range 3.2 |
+| Stone lobber | 35 / 26 | 10 damage every 1.4 seconds; range 3.5; splash radius 1.25, up to 8 targets |
 | Dew bell | 25 / 18 | Slows nearby creatures by 25%; range 2.5; no damage |
 | Wind chime | 30 / 22 | Nearby own-seat attack towers fire 10% faster; range 2.5; no damage |
 | Wall | 5 / 3 | Blocks paths only; 100 health, no attacks, upgrades or item slots |
@@ -77,11 +78,19 @@ Open **Evolutions** to see each tower's two branches, prerequisites, availabilit
 
 Ordinary cards have common, uncommon, rare and epic tiers. Generic options include range, shared lives, immediate gold and wave income. Repeatable kill-income cards are removed: only one very rare legendary card grants **+1% of base kill bounty**. Fractional bonuses accumulate until they earn a whole coin. The Bounty banner item adds income only to kills credited to its equipped tower. Universal items give range or wave income. Full ability and income rules are in the [feature specification](project-planning/run-progression.md).
 
+The [2026-12-28 balance pass](project-planning/balance-tuning.md) reduces base damage and damage/speed cards, increases health more sharply after bosses, and prevents competitive wave 16 from becoming weaker than wave 15. Use `npm run balance:sample -- --output balance-sample.json` for twelve isolated seeded comparisons, or `npm run workbench` for interactive tuning. These are preliminary values; full-run balance still needs playtesting.
+
 Inspect an own tower to purchase individual levels, independently of seat-wide cards and evolutions. Upgrade prices grow by 1.6x: a Watchtower costs 20, 32, 52 and 82 gold for its first four purchases. Attack towers gain damage; Dew bells gain slow/range and Wind chimes gain aura strength/range. Levels stop at 20. Selling refunds 75% of build cost plus paid upgrade spending, rounded down. Build buttons and card comparisons show level-1 values; inspection shows the actual tower and next-level changes.
 
-No reward or paid level improves tower health or repairs towers: complete blockades are severely punished. Movement varies by species; the opening Leaflings move 4.5 cells/second. A blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 13; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
+No reward or paid level improves tower health or repairs towers: complete blockades are severely punished. Movement varies by species; the opening Leaflings move 4.5 cells/second. A blocking tower or Wall takes 50 damage every 0.5 seconds per attacking creature. Walls receive no card or item modifiers and have no evolution paths. Protocol is now version 15; refresh older clients. Map editing, remote hosting, and Discord delivery remain separate milestones.
 
 For solo balance experiments, run `npm run workbench` and open the printed loopback address (normally http://127.0.0.1:2569). Load a seeded opening, boss or late-run setup, inspect/upgrade/build defenses, pause or run at up to 4x speed, compare wave/tower/seat results and export diagnostic JSON. Presets use a test budget and fresh progression; they do not represent money or cards earned in an ordinary run. See the [workbench guide](project-planning/balance-workbench.md) for formulas, controls and focused checks.
+
+## Competitive survival
+
+Select **Competitive** under **Game mode**, then **Five Quiet Valleys**. It supports one to five seats, each with a separate 7×15 build area and a spawn and goal aligned with its center column. Nine solid wall columns separate neighboring lanes; attacks and effects also obey lane ownership. The camera looks almost straight along the grid, with a slight angle and elevated 3D view; **Reset view** restores this framing.
+
+Occupied or reserved seats at match start enter the competition; other lanes stay inactive. Each surviving lane receives the same base wave and one boss on boss waves. Leaks and life cards affect only that lane. Eliminated players can watch; another player can take over a surviving vacant lane. The last survivor wins, simultaneous final eliminations have no winner, and solo continues until elimination. After wave 15, increasingly strong waves continue rather than ending the run. Details and current limitations are in the [competitive guide](project-planning/competitive-mode.md).
 
 ## Create test map assets
 

@@ -1,6 +1,7 @@
 import type { TowerType } from './towers.ts';
 
 export const INTERMISSION_TICKS = 200;
+export const REWARD_REROLLS_PER_RUN = 3;
 export interface StatBonuses {
   damage?: number;
   attackRate?: number;
@@ -30,8 +31,8 @@ export const RARITY_DEFINITIONS = {
 } as const;
 export type CardRarity = keyof typeof RARITY_DEFINITIONS;
 const BASE_CARDS = {
-  'quick-hands': { name: 'Quick hands', scope: 'attack', bonuses: { attackRate: 0.05 } },
-  'stout-ammunition': { name: 'Stout ammunition', scope: 'attack', bonuses: { damage: 0.08 } },
+  'quick-hands': { name: 'Quick hands', scope: 'attack', bonuses: { attackRate: 0.04 } },
+  'stout-ammunition': { name: 'Stout ammunition', scope: 'attack', bonuses: { damage: 0.06 } },
   'far-sight': { name: 'Far sight', scope: 'all', bonuses: { range: 0.15 } },
   'village-heart': { name: 'Village heart', scope: 'all', bonuses: { lives: 1 } },
   'supply-cache': { name: 'Supply cache', scope: 'all', bonuses: { instantGold: 5 } },
@@ -39,13 +40,13 @@ const BASE_CARDS = {
   'watchful-craft': {
     name: 'Watchful craft',
     scope: 'watchtower',
-    bonuses: { damage: 0.12 },
+    bonuses: { damage: 0.09 },
     maxRank: 5,
   },
   'heavy-stones': {
     name: 'Heavy stones',
     scope: 'stone-lobber',
-    bonuses: { damage: 0.1 },
+    bonuses: { damage: 0.08 },
     maxRank: 5,
   },
   'lingering-dew': {
@@ -244,6 +245,7 @@ export interface StoredItem {
   itemId: ItemId;
 }
 export interface SeatProgression {
+  rerollsRemaining: number;
   seatId: number;
   cards: Partial<Record<CardId, number>>;
   builtTypes: TowerType[];

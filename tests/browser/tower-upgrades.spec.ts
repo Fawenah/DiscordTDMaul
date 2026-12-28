@@ -31,7 +31,7 @@ test('individual paid upgrades persist across refresh and seat takeover without 
     await grid(owner, 2, 12, 'inspect');
     const upgrade = owner.locator('#upgrade-selected');
     await expect(upgrade).toHaveText('Upgrade to level 2 · 20 gold');
-    await expect(owner.locator('#tower-upgrade-preview')).toContainText('Dmg: 8 → 9.6');
+    await expect(owner.locator('#tower-upgrade-preview')).toContainText('Dmg: 7 → 8.4');
     await upgrade.click();
     await expect(owner.locator('#tower-inspection')).toContainText('Level 2');
     await expect(owner.locator('#gold-value')).toHaveText('140 gold');
@@ -42,8 +42,8 @@ test('individual paid upgrades persist across refresh and seat takeover without 
     await expect(owner.locator('#sell-selected')).toHaveText('Sell tower · 54 gold');
     await grid(owner, 3, 12, 'inspect');
     await expect(owner.locator('#tower-inspection')).toContainText('Level 1');
-    await expect(owner.locator('#tower-inspection')).toContainText('8 damage');
-    await expect(owner.locator('[data-tower-type="watchtower"]')).toContainText('Damage 8');
+    await expect(owner.locator('#tower-inspection')).toContainText('7 damage');
+    await expect(owner.locator('[data-tower-type="watchtower"]')).toContainText('Damage 7');
 
     await guest.goto(await owner.locator('#invite-link').inputValue());
     await guest.getByLabel('Your name').fill('Replacement');

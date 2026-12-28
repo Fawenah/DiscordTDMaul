@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { PROTOCOL_VERSION, type Action } from '@woodland/contracts';
+import { PROTOCOL_VERSION, TOWER_DEFINITIONS, type Action } from '@woodland/contracts';
 import { LobbyModel } from '../src/model.ts';
 
 let sequence = 0;
@@ -188,7 +188,7 @@ test('typed defenses retain exact effects and costs across resume and seat takeo
   assert.equal(before.seats[0].gold, 15);
   assert.equal(before.towers[0].type, 'stone-lobber');
   assert.equal(before.towers[0].stats.attackRateBonus, 0.1);
-  assert.equal(before.towers[0].stats.damage, 12);
+  assert.equal(before.towers[0].stats.damage, TOWER_DEFINITIONS['stone-lobber'].damage);
   assert.equal(
     command(m, owner.participantId, { type: 'placeTower', towerType: 'dew-bell', x: 4, y: 12 })
       .code,

@@ -5,6 +5,7 @@ import { cardTowerPreviews } from '../../apps/client/src/reward-preview.ts';
 
 const progression: SeatProgression = {
   seatId: 0,
+  rerollsRemaining: 3,
   cards: {},
   paths: {},
   builtTypes: [],
@@ -24,17 +25,17 @@ test('attack card footer lists currently built own eligible types, excluding wal
     ],
     0,
   );
-  assert.deepEqual(rows, [{ type: 'watchtower', name: 'Watchtower', changes: ['Dmg: 8 → 8.64'] }]);
+  assert.deepEqual(rows, [{ type: 'watchtower', name: 'Watchtower', changes: ['Dmg: 7 → 7.42'] }]);
 });
 
 test('rarity and existing seat ranks affect value deltas without mutating progression', () => {
   const before = { ...progression, cards: { 'stout-ammunition': 2 } };
   const rows = cardTowerPreviews('stout-ammunition-epic', before, towers(['watchtower']), 0);
-  assert.deepEqual(rows[0].changes, ['Dmg: 9.28 → 11.84']);
+  assert.deepEqual(rows[0].changes, ['Dmg: 7.84 → 9.52']);
   assert.deepEqual(before.cards, { 'stout-ammunition': 2 });
   assert.deepEqual(
     cardTowerPreviews('quick-hands', progression, towers(['watchtower']), 0)[0].changes,
-    ['Atk/s: 1.54 → 1.62'],
+    ['Atk/s: 1.54 → 1.6'],
   );
 });
 

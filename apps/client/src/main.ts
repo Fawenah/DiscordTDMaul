@@ -11,6 +11,7 @@ import {
   VARIANT_DEFINITIONS,
   SIMULATION_STEP,
   RARITY_DEFINITIONS,
+  REWARD_REROLLS_PER_RUN,
   SnapshotReceiver,
   getTowerUpgradeCost,
   getTowerUpgradePreview,
@@ -47,13 +48,14 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
   </header>
   <main>
     <section id="welcome-screen" class="hero">
-      <span class="eyebrow">Cooperative maze tower defense</span>
+      <span class="eyebrow">Multiplayer maze tower defense</span>
       <h1>A little woodland.<br>A shared defense.</h1>
       <p>Gather your friends, take a place in the glade, and build something together.</p>
       <form id="join-form" class="join-form">
         <label>Your name<input id="player-name" name="name" maxlength="24" required autocomplete="nickname" placeholder="A woodland wanderer"></label>
         <label>Active seats<select id="capacity"><option value="2">Two friends</option><option value="1">Solo · village glade</option></select></label>
-        <p class="muted">The selected player count scales monster numbers and boss health, even with empty seats. Choose more players for a harder solo run.</p>
+        <label>Game mode<select id="game-mode"><option value="team">Team · shared village</option><option value="competitive">Competitive · last lane standing</option></select></label>
+        <p id="mode-summary" class="muted"></p>
         <label>Map for new camp<select id="map-select" disabled><option>Loading maps…</option></select></label>
         <p id="map-summary" class="muted" aria-live="polite"></p><button id="retry-maps" type="button" hidden>Reload maps</button>
         <button id="create-room" class="primary" type="button" disabled>Create a camp</button>
@@ -95,6 +97,7 @@ let selectedTower: TowerType = 'watchtower';
 let inspectedCell: [number, number] | null = null;
 let inspectionPinned = false;
 let dismissedRewardKey = '';
+let pendingReroll: { offerKey: string; commandId: string } | null = null;
 let statusTimer: ReturnType<typeof setTimeout> | undefined;
 let renderKey = '';
 let rewardKey = '';
@@ -174,9 +177,29 @@ function updateMapLegend() {
 function updateMapChoice() {
   const map = availableMaps.find((entry) => entry.id === el<HTMLSelectElement>('map-select').value);
   if (!map) return;
+  el('mode-summary').textContent =
+    map.mode === 'competitive'
+      ? 'Each occupied lane defends its own lives against equal waves and one boss per lane. Survive longer than your rivals; solo continues until elimination. Empty lanes at match start stay inactive.'
+      : 'The selected player count scales monster numbers and boss health, even with empty seats. Choose more players for a harder solo run.';
   el('map-summary').textContent =
     `${map.width} × ${map.height} grid · ${map.supportedPlayerCounts.join(' or ')} active players`;
   updateCapacityOptions(el<HTMLSelectElement>('capacity'), map.supportedPlayerCounts);
+}
+
+function updateModeChoice(preferredMapId?: string) {
+  const picker = el<HTMLSelectElement>('map-select');
+  const selectedMode = el<HTMLSelectElement>('game-mode').value;
+  const previous = preferredMapId ?? picker.value;
+  picker.replaceChildren();
+  for (const map of availableMaps.filter((entry) => entry.mode === selectedMode)) {
+    const option = document.createElement('option');
+    option.value = map.id;
+    option.textContent = map.name;
+    picker.append(option);
+  }
+  picker.value = previous;
+  if (!picker.value) picker.selectedIndex = 0;
+  updateMapChoice();
 }
 
 async function loadMaps() {
@@ -193,15 +216,9 @@ async function loadMaps() {
     if (!Array.isArray(catalog.maps) || !catalog.maps.length)
       throw new Error('No maps are available.');
     availableMaps = catalog.maps;
-    picker.replaceChildren();
-    for (const map of availableMaps) {
-      const option = document.createElement('option');
-      option.value = map.id;
-      option.textContent = map.name;
-      picker.append(option);
-    }
-    picker.value = catalog.defaultMapId;
-    if (!picker.value) picker.selectedIndex = 0;
+    const defaultMap = availableMaps.find((entry) => entry.id === catalog.defaultMapId);
+    el<HTMLSelectElement>('game-mode').value = defaultMap?.mode ?? 'team';
+    updateModeChoice(catalog.defaultMapId);
     picker.disabled = false;
     updateMapChoice();
     el<HTMLButtonElement>('create-room').disabled = connected || connecting;
@@ -293,9 +310,15 @@ function connectionLabel(text: string) {
 function ownSeat() {
   return snapshot?.seats.find((s) => s.controllerId === welcome?.participantId) ?? null;
 }
+function laneCanPlay() {
+  if (!snapshot || snapshot.mode !== 'competitive' || snapshot.phase === 'lobby') return true;
+  return snapshot.seatLives.find((entry) => entry.seatId === ownSeat()?.id)?.status === 'alive';
+}
+
 function clearPending() {
   for (const timer of pending.values()) clearTimeout(timer);
   pending.clear();
+  pendingReroll = null;
 }
 
 const board = new Board(
@@ -321,6 +344,7 @@ function cellAction(x: number, y: number) {
     !selectedItem &&
     (mode === 'inspect' ||
       !ownSeat() ||
+      !laneCanPlay() ||
       snapshot?.phase === 'victory' ||
       snapshot?.phase === 'defeat')
   ) {
@@ -392,6 +416,7 @@ function refreshInspection() {
   el('sell-selected').hidden = !tower || tower.seatId !== ownSeat()?.id;
   el<HTMLButtonElement>('sell-selected').disabled =
     !connected ||
+    !laneCanPlay() ||
     snapshot?.phase === 'victory' ||
     snapshot?.phase === 'defeat' ||
     !!snapshot?.simulationError;
@@ -476,15 +501,17 @@ function refreshTowerUpgrade(tower: Tower | null) {
       ? 'Maximum level reached.'
       : !next
         ? 'All upgrade effects are capped.'
-        : !connected
-          ? 'Reconnect to upgrade.'
-          : snapshot?.simulationError
-            ? 'Upgrades unavailable while the simulation has an error.'
-            : snapshot?.phase === 'victory' || snapshot?.phase === 'defeat'
-              ? 'This run has ended.'
-              : (ownSeat()?.gold ?? 0) < cost
-                ? `Need ${cost - (ownSeat()?.gold ?? 0)} more gold.`
-                : '';
+        : !laneCanPlay()
+          ? 'This lane is eliminated or inactive.'
+          : !connected
+            ? 'Reconnect to upgrade.'
+            : snapshot?.simulationError
+              ? 'Upgrades unavailable while the simulation has an error.'
+              : snapshot?.phase === 'victory' || snapshot?.phase === 'defeat'
+                ? 'This run has ended.'
+                : (ownSeat()?.gold ?? 0) < cost
+                  ? `Need ${cost - (ownSeat()?.gold ?? 0)} more gold.`
+                  : '';
   button.disabled = !!reason;
   button.textContent =
     cost === null
@@ -633,7 +660,8 @@ function updateItemStorage() {
     selectedItem &&
     (selectedItem.match !== `${snapshot.roomId}:${snapshot.matchId}` ||
       selectedItem.seatId !== seat?.id ||
-      !stored?.some((item) => item.id === selectedItem!.id))
+      !stored?.some((item) => item.id === selectedItem!.id) ||
+      !laneCanPlay())
   )
     selectedItem = null;
   const key = JSON.stringify([
@@ -657,9 +685,15 @@ function updateItemStorage() {
         button.dataset.equipItem = item.id;
         button.dataset.selectItem = item.id;
         const name = document.createElement('strong');
-        name.textContent = `${definition.name} ? ${snapshot.seats.find((s) => s.id === progression.seatId)?.label ?? `Seat ${progression.seatId + 1}`}`;
+        name.textContent = `${definition.name} · ${snapshot.seats.find((s) => s.id === progression.seatId)?.label ?? `Seat ${progression.seatId + 1}`}`;
         const description = document.createElement('span');
-        description.textContent = definition.description;
+        description.textContent =
+          snapshot?.mode === 'competitive'
+            ? definition.description.replace(
+                /shared village lives|shared lives|village lives/gi,
+                'your lane lives',
+              )
+            : definition.description;
         const hint = document.createElement('small');
         hint.textContent = 'Select, then click a compatible tower';
         button.append(name, description, hint);
@@ -684,6 +718,7 @@ function updateItemStorage() {
   )) {
     button.disabled =
       !connected ||
+      !laneCanPlay() ||
       Number(button.dataset.seatId) !== seat?.id ||
       snapshot.phase === 'victory' ||
       snapshot.phase === 'defeat' ||
@@ -715,6 +750,21 @@ function updateProgression() {
   el('reward-panel').dataset.expiresAfterWave = String(offer?.expiresAfterWave ?? '');
   const intermission = snapshot.phase === 'betweenWaves' && snapshot.wave > 0;
   const offerKey = `${snapshot.roomId}:${snapshot.matchId}:${seat?.id ?? 'spectator'}:${offer?.id ?? 'none'}`;
+  if (pendingReroll && pendingReroll.offerKey !== offerKey) pendingReroll = null;
+  const rerollButton = el<HTMLButtonElement>('reroll-reward');
+  rerollButton.dataset.offerId = offer?.id ?? '';
+  rerollButton.textContent = `Reroll · ${progression?.rerollsRemaining ?? 0} left`;
+  rerollButton.disabled =
+    !connected ||
+    !seat ||
+    !offer ||
+    !laneCanPlay() ||
+    !!pendingReroll ||
+    !progression?.rerollsRemaining ||
+    !!snapshot.simulationError ||
+    snapshot.phase === 'victory' ||
+    snapshot.phase === 'defeat';
+  rerollButton.setAttribute('aria-describedby', 'reroll-help');
   el('reward-panel').dataset.displayKey = offerKey;
   el('reward-panel').hidden = !offer || dismissedRewardKey === offerKey;
   el('open-rewards').hidden = !offer;
@@ -758,7 +808,13 @@ function updateProgression() {
       const name = document.createElement('strong');
       name.textContent = definition.name;
       const description = document.createElement('span');
-      description.textContent = definition.description;
+      description.textContent =
+        snapshot?.mode === 'competitive'
+          ? definition.description.replace(
+              /shared village lives|shared lives|village lives/gi,
+              'your lane lives',
+            )
+          : definition.description;
       const targetHint = document.createElement('small');
       targetHint.className = 'reward-target-hint';
       targetHint.textContent =
@@ -767,6 +823,7 @@ function updateProgression() {
           : '';
       button.append(category, name, description, targetHint);
       button.addEventListener('click', () => {
+        if (button.disabled) return;
         send({ type: 'chooseReward', offerId: offer!.id, choiceId: choice.id });
       });
       el('reward-choices').append(button);
@@ -815,7 +872,14 @@ function updateProgression() {
     }
   }
   for (const button of el('reward-choices').querySelectorAll<HTMLButtonElement>('button'))
-    button.disabled = !connected || !seat || !!snapshot.simulationError;
+    button.disabled =
+      !connected ||
+      !seat ||
+      !!pendingReroll ||
+      !laneCanPlay() ||
+      !!snapshot.simulationError ||
+      snapshot.phase === 'victory' ||
+      snapshot.phase === 'defeat';
   const summaryKey = JSON.stringify([snapshot.progression, snapshot.matchId]);
   if (summaryKey !== progressionKey) {
     progressionKey = summaryKey;
@@ -843,7 +907,9 @@ function updateProgression() {
       last.textContent = p.lastReward
         ? `${p.lastReward.automatic ? 'Auto' : 'Chosen'}: ${p.lastReward.name}`
         : '';
-      section.append(heading, cards, paths, last);
+      const rerolls = document.createElement('p');
+      rerolls.textContent = `Rerolls: ${p.rerollsRemaining}/${REWARD_REROLLS_PER_RUN} remaining · shared between cards and boss rewards`;
+      section.append(heading, cards, paths, rerolls, last);
       el('progression-summary').append(section);
     }
   }
@@ -881,6 +947,23 @@ function send(action: Action) {
     setStatus('Reconnect before changing the board.', true);
     return;
   }
+  if (
+    [
+      'placeTower',
+      'sellTower',
+      'upgradeTower',
+      'equipItem',
+      'chooseReward',
+      'rerollReward',
+    ].includes(action.type) &&
+    !laneCanPlay()
+  ) {
+    setStatus(
+      'This lane is eliminated or inactive. You can spectate the remaining competitors.',
+      true,
+    );
+    return;
+  }
   // getRandomValues is available on LAN HTTP as well as secure localhost.
   const id = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) =>
     n.toString(16).padStart(8, '0'),
@@ -891,16 +974,61 @@ function send(action: Action) {
     id,
     setTimeout(() => {
       pending.delete(id);
+      if (pendingReroll?.commandId === id) {
+        pendingReroll = null;
+        updateUI();
+      }
       setStatus('No response yet. Check your connection before trying again.', true);
     }, 5000),
   );
+  return id;
+}
+
+function competitiveOutcome() {
+  if (!snapshot) return '';
+  const names = snapshot.winnerSeatIds.map(
+    (id) => snapshot!.seats.find((seat) => seat.id === id)?.label ?? `Lane ${id + 1}`,
+  );
+  return names.length > 1
+    ? `Draw · ${names.join(' & ')} lasted equally long.`
+    : names.length === 1
+      ? `${names[0]} wins!`
+      : 'All lanes have fallen.';
+}
+
+function updateLaneScoreboard() {
+  if (!snapshot) return;
+  const panel = el('lane-scoreboard');
+  panel.hidden = snapshot.mode !== 'competitive';
+  if (panel.hidden) return;
+  const standings = el('lane-standings');
+  const key = JSON.stringify([
+    snapshot.seatLives,
+    snapshot.winnerSeatIds,
+    ownSeat()?.id,
+    snapshot.phase,
+  ]);
+  if (standings.dataset.state === key) return;
+  standings.dataset.state = key;
+  standings.replaceChildren();
+  for (const lane of snapshot.seatLives) {
+    const line = document.createElement('span');
+    line.dataset.laneSeat = String(lane.seatId);
+    line.dataset.laneStatus = lane.status;
+    line.className = `lane-standing${ownSeat()?.id === lane.seatId ? ' mine' : ''}`;
+    line.style.setProperty('--seat-color', seatColor(lane.seatId));
+    const label =
+      snapshot.seats.find((seat) => seat.id === lane.seatId)?.label ?? `Lane ${lane.seatId + 1}`;
+    line.textContent = `${label}${ownSeat()?.id === lane.seatId ? ' · You' : ''} · ${lane.status === 'inactive' ? 'Inactive' : lane.status === 'eliminated' ? `Out · wave ${lane.eliminatedWave}` : `${lane.lives}/${lane.maxLives} lives${lane.status === 'waiting' ? ' · Preparing' : ''}`}${snapshot.winnerSeatIds.includes(lane.seatId) ? (snapshot.winnerSeatIds.length > 1 ? ' · Draw' : ' · Winner') : ''}`;
+    standings.append(line);
+  }
 }
 
 function updateUI() {
   const seat = ownSeat();
   const usable = connected && seat !== null;
   const terminal = snapshot?.phase === 'victory' || snapshot?.phase === 'defeat';
-  const playable = usable && !terminal && !snapshot?.simulationError;
+  const playable = usable && laneCanPlay() && !terminal && !snapshot?.simulationError;
   for (const id of ['build-mode', 'sell-mode', 'cell-action'])
     (el(id) as HTMLButtonElement | HTMLInputElement).disabled = !playable;
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-tower-type]')) {
@@ -932,8 +1060,19 @@ function updateUI() {
   if (!snapshot) return;
   el('welcome-screen').hidden = true;
   el('room-screen').hidden = false;
+  el('room-screen').classList.toggle('competitive-mode', snapshot.mode === 'competitive');
   document.body.classList.add('in-game');
-  el('map-name').textContent = snapshot.map.name;
+  el('map-name').textContent =
+    `${snapshot.map.name}${snapshot.mode === 'competitive' ? ' · Competitive' : ''}`;
+  updateLaneScoreboard();
+  el('camp-mode-help').textContent =
+    snapshot.mode === 'competitive'
+      ? 'Each occupied lane at match start becomes a competitor with its own lives and equal waves. Empty lanes stay inactive. New arrivals can take over an existing competitor’s seat.'
+      : 'New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.';
+  el('guide-waves').textContent =
+    snapshot.mode === 'competitive'
+      ? 'Defend your lane for as long as possible. Each escape damages only that lane. Waves repeat with increasing difficulty after wave 15; every fifth wave includes one boss per surviving lane. The final surviving competitor wins; solo continues until elimination. Building, rewards and items stop when your lane is eliminated. Later waves begin after ten seconds. Seat takeover preserves the same lane, lives and defenses.'
+      : 'Survive fifteen waves with bosses at 5, 10 and 15. Each escape costs shared village lives. Later waves begin after ten seconds. Choose a card through the end of the following wave; missed choices are random. Blocked creatures quickly destroy towers.';
   updateMapLegend();
   el<HTMLInputElement>('cell-x').max = String(snapshot.map.width - 1);
   el<HTMLInputElement>('cell-y').max = String(snapshot.map.height - 1);
@@ -968,10 +1107,26 @@ function updateUI() {
   };
   el('phase').textContent = phaseNames[snapshot.phase];
   el('phase').dataset.phase = snapshot.phase;
-  el('lives').textContent = `${snapshot.lives} / ${snapshot.maxLives}`;
-  el<HTMLProgressElement>('life-bar').max = snapshot.maxLives;
-  el<HTMLProgressElement>('life-bar').value = snapshot.lives;
-  el('wave-number').textContent = `${snapshot.wave} / ${snapshot.totalWaves}`;
+  const ownLives = snapshot.seatLives.find((entry) => entry.seatId === seat?.id);
+  const laneView = snapshot.mode === 'competitive';
+  el('lives-label').textContent = laneView
+    ? seat
+      ? 'Your lane lives'
+      : 'Surviving lanes'
+    : 'Village lives';
+  el('lives').textContent = laneView
+    ? ownLives
+      ? `${ownLives.lives} / ${ownLives.maxLives}${ownLives.status === 'eliminated' ? ' · Eliminated' : ownLives.status === 'inactive' ? ' · Inactive' : ''}`
+      : `${snapshot.seatLives.filter((entry) => entry.status === 'alive' || entry.status === 'waiting').length} lanes`
+    : `${snapshot.lives} / ${snapshot.maxLives}`;
+  el<HTMLProgressElement>('life-bar').hidden = laneView && !ownLives;
+  el<HTMLProgressElement>('life-bar').max = ownLives?.maxLives ?? snapshot.maxLives;
+  el<HTMLProgressElement>('life-bar').value = ownLives?.lives ?? snapshot.lives;
+  el('life-bar').setAttribute('aria-label', laneView ? 'Your lane lives' : 'Village lives');
+  el('wave-number').textContent =
+    snapshot.totalWaves === 0
+      ? `${snapshot.wave} · Endless`
+      : `${snapshot.wave} / ${snapshot.totalWaves}`;
   const info = snapshot.waveInfo;
   el('open-encounter').textContent = info ? `${info.theme} · Wave briefing` : 'Wave briefing';
   el('open-encounter').title = info
@@ -982,7 +1137,9 @@ function updateUI() {
     encounterKey = nextEncounterKey;
     const number =
       snapshot.phase === 'lobby' || snapshot.phase === 'betweenWaves'
-        ? Math.min(snapshot.wave + 1, snapshot.totalWaves)
+        ? snapshot.totalWaves
+          ? Math.min(snapshot.wave + 1, snapshot.totalWaves)
+          : snapshot.wave + 1
         : snapshot.wave;
     el('encounter-heading').textContent = info ? `Wave ${number} · ${info.name}` : 'Wave briefing';
     el('encounter-theme').textContent = info?.theme ?? '';
@@ -1018,21 +1175,25 @@ function updateUI() {
       ? stopped && ['camp-gone', 'shutdown'].includes(recoveryKind)
         ? 'This camp has ended. Choose a new camp to play again.'
         : 'Disconnected. Reconnect to continue controlling your seat.'
-      : snapshot.phase === 'victory'
-        ? 'The village is safe. All waves defeated. The seated host can start a rematch.'
-        : snapshot.phase === 'defeat'
-          ? 'The village has fallen. The seated host can start a rematch.'
-          : snapshot.paused && (snapshot.phase === 'wave' || snapshot.intermissionTicks > 0)
-            ? 'Run paused — a player must take a seat to continue. Combat and reward countdown are frozen.'
-            : snapshot.phase === 'lobby'
-              ? 'Build your defenses. The seated host starts the match.'
-              : snapshot.phase === 'betweenWaves'
-                ? snapshot.wave === 0
-                  ? 'Wave 1 is ready. Any seated player can send it.'
-                  : `Wave ${snapshot.wave + 1} starts automatically after the reward countdown.`
-                : snapshot.wave % 5 === 0
-                  ? 'Boss wave! Defeat the woodland guardian for an item or a permanent tower evolution.'
-                  : 'Creatures are on the path. Keep a route open, or prepare for a breach.');
+      : snapshot.mode === 'competitive' && terminal
+        ? competitiveOutcome() + ' The seated host can start a rematch.'
+        : snapshot.mode === 'competitive' && seat && !laneCanPlay() && snapshot.phase !== 'lobby'
+          ? 'Your lane is eliminated or inactive. Watch the remaining competitors or release your seat.'
+          : snapshot.phase === 'victory'
+            ? 'The village is safe. All waves defeated. The seated host can start a rematch.'
+            : snapshot.phase === 'defeat'
+              ? 'The village has fallen. The seated host can start a rematch.'
+              : snapshot.paused && (snapshot.phase === 'wave' || snapshot.intermissionTicks > 0)
+                ? 'Run paused — a player must take a seat to continue. Combat and reward countdown are frozen.'
+                : snapshot.phase === 'lobby'
+                  ? 'Build your defenses. The seated host starts the match.'
+                  : snapshot.phase === 'betweenWaves'
+                    ? snapshot.wave === 0
+                      ? 'Wave 1 is ready. Any seated player can send it.'
+                      : `Wave ${snapshot.wave + 1} starts automatically after the reward countdown.`
+                    : snapshot.wave % 5 === 0
+                      ? 'Boss wave! Defeat the woodland guardian for an item or a permanent tower evolution.'
+                      : 'Creatures are on the path. Keep a route open, or prepare for a breach.');
   if (el('match-notice').textContent !== notice) el('match-notice').textContent = notice;
   el('match-notice').classList.toggle(
     'error',
@@ -1051,6 +1212,7 @@ function updateUI() {
   el('viewer-count').textContent = `${spectators.length} watching`;
   const key = JSON.stringify([
     snapshot.seats,
+    snapshot.seatLives,
     snapshot.towers.map((t) => [t.id, t.seatId]),
     connected,
     welcome?.participantId,
@@ -1084,7 +1246,12 @@ function updateUI() {
       if (s.status === 'available') {
         const button = document.createElement('button');
         button.textContent = `Take ${s.label}`;
-        button.disabled = !connected || seat !== null;
+        button.disabled =
+          !connected ||
+          seat !== null ||
+          (snapshot.mode === 'competitive' &&
+            snapshot.phase !== 'lobby' &&
+            snapshot.seatLives.find((entry) => entry.seatId === s.id)?.status === 'inactive');
         button.addEventListener('click', () => send({ type: 'claimSeat', seatId: s.id }));
         card.append(button);
       }
@@ -1234,6 +1401,10 @@ async function connect(create = false, fresh = false, automatic = false) {
       const timer = pending.get(value.id);
       if (timer) clearTimeout(timer);
       pending.delete(value.id);
+      if (!value.ok && pendingReroll?.commandId === value.id) {
+        pendingReroll = null;
+        updateUI();
+      }
       setStatus(value.message, !value.ok);
     });
     joined.onError((_code, message) => {
@@ -1309,6 +1480,7 @@ function scheduleReconnect() {
 el('create-room').addEventListener('click', () => {
   void connect(true);
 });
+el('game-mode').addEventListener('change', () => updateModeChoice());
 el('map-select').addEventListener('change', updateMapChoice);
 el('retry-maps').addEventListener('click', () => void loadMaps());
 el('join-room').addEventListener('click', () => {
@@ -1351,6 +1523,17 @@ el('hide-rewards').addEventListener('click', () => {
   dismissedRewardKey = el('reward-panel').dataset.displayKey ?? '';
   updateUI();
   el('open-rewards').focus();
+});
+el('reroll-reward').addEventListener('click', () => {
+  const button = el<HTMLButtonElement>('reroll-reward');
+  const seat = ownSeat();
+  const offer = snapshot?.progression.find((p) => p.seatId === seat?.id)?.offer;
+  if (button.disabled || !seat || !offer || button.dataset.offerId !== offer.id) return;
+  const commandId = send({ type: 'rerollReward', offerId: offer.id });
+  if (commandId) {
+    pendingReroll = { offerKey: el('reward-panel').dataset.displayKey ?? '', commandId };
+    updateUI();
+  }
 });
 el('open-rewards').addEventListener('click', () => {
   dismissedRewardKey = '';

@@ -31,7 +31,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 <div id="towers" class="buttons" aria-label="Tower types"></div><button id="inspect">Inspect mode</button>
 <form id="cell"><label>X <input id="x" type="number" value="1" /></label><label>Y <input id="y" type="number" value="12" /></label><button>Use cell</button></form>
 <section aria-label="Tower inspection"><h2>Selected tower</h2><div id="inspection">Click a tower to inspect it.</div><button id="upgrade" disabled>Upgrade tower</button><button id="sell" disabled>Sell tower</button></section>
-<section><h2>Rewards</h2><p>Choose through the end of the following wave; missed choices resolve automatically.</p><div id="rewards"></div><h2>Item storage</h2><p>Select an item, then click a compatible empty-slot own tower.</p><div id="storage"></div><button id="cancel-item" hidden>Cancel item</button></section>
+<section><h2>Rewards</h2><p>Choose through the end of the following wave; missed choices resolve automatically. Three rerolls per seat per run, shared by cards and boss rewards.</p><button id="reroll-reward" disabled>Reroll</button><div id="rewards"></div><h2>Item storage</h2><p>Select an item, then click a compatible empty-slot own tower.</p><div id="storage"></div><button id="cancel-item" hidden>Cancel item</button></section>
 </aside></main>
 <section id="results" aria-label="Balance results"><h2>Wave results</h2><div id="summary"></div><h2>Income by seat</h2><div id="seat-results"></div><h2>Damage and income by tower</h2><div id="tower-results"></div></section>`;
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -156,8 +156,13 @@ function render(next: WorkbenchState) {
     input('seed').value = `${next.config.seed}`;
   }
   const s = next.snapshot;
+  const life = s.seatLives.find((entry) => entry.seatId === seat);
+  const lifeLabel =
+    s.mode === 'competitive'
+      ? `Lane ${seat + 1}: ${life?.lives ?? 0}/${life?.maxLives ?? 0} lives (${life?.status ?? 'inactive'})`
+      : `${s.lives} shared lives`;
   el('status').textContent =
-    `${next.paused ? 'Paused' : 'Running'} · ${next.speed}× · wave ${s.wave + next.waveOffset}/15 · ${s.waveInfo?.name ?? ''} · ${s.phase} · tick ${s.tick} · ${s.enemies.length} creatures · ${s.lives} lives`;
+    `${next.paused ? 'Paused' : 'Running'} · ${next.speed}× · wave ${s.wave + next.waveOffset}/${s.mode === 'competitive' ? '∞' : 15} · ${s.waveInfo?.name ?? ''} · ${s.phase} · tick ${s.tick} · ${s.enemies.length} creatures · ${lifeLabel}`;
   el('status').dataset.tick = `${s.tick}`;
   el('pause').textContent = next.paused ? 'Resume' : 'Pause';
   select('speed').value = `${next.speed}`;
@@ -165,6 +170,16 @@ function render(next: WorkbenchState) {
   el('gold').style.borderColor = seatColor(seat);
   const progression = s.progression.find((p) => p.seatId === seat);
   const offer = progression?.offer;
+  const reroll = el<HTMLButtonElement>('reroll-reward');
+  reroll.textContent = `Reroll · ${progression?.rerollsRemaining ?? 0} left`;
+  reroll.disabled =
+    !offer ||
+    !progression?.rerollsRemaining ||
+    ['victory', 'defeat'].includes(s.phase) ||
+    (s.mode === 'competitive' && life?.status !== 'alive');
+  reroll.onclick = () => {
+    if (offer && !reroll.disabled) void action({ type: 'rerollReward', offerId: offer.id });
+  };
   const rewardKey = JSON.stringify([seat, offer]);
   if (rewardKey !== keys.rewards) {
     keys.rewards = rewardKey;

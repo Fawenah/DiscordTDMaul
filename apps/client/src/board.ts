@@ -449,7 +449,8 @@ export class Board {
 
   resetView() {
     this.zoom = 1;
-    this.camera.position.set(18, 23, 18);
+    // Keep grid rows nearly horizontal so wide lane maps remain easy to read.
+    this.camera.position.set(3, 26, 26);
     this.camera.lookAt(0, 0, 0);
     this.camera.updateMatrixWorld();
     this.resize();

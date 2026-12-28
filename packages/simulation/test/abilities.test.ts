@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  TOWER_DEFINITIONS,
   CARD_DEFINITIONS,
   ITEM_DEFINITIONS,
   VARIANT_DEFINITIONS,
@@ -123,14 +124,14 @@ test('catalog defines ability branches, seat prerequisites, rare legendary and t
 test('Rapid Fire fires three shots spaced two ticks apart without replacing basic damage', () => {
   const g = evolved('swift-watch');
   const first = g.getState();
-  assert.equal(first.enemies[0].health, 92);
+  assert.equal(first.enemies[0].health, 100 - TOWER_DEFINITIONS.watchtower.damage);
   advance(g, 1);
-  assert.equal(g.getState().enemies[0].health, 92);
+  assert.equal(g.getState().enemies[0].health, 100 - TOWER_DEFINITIONS.watchtower.damage);
   advance(g, 1);
-  assert.equal(g.getState().enemies[0].health, 84);
+  assert.equal(g.getState().enemies[0].health, 100 - 2 * TOWER_DEFINITIONS.watchtower.damage);
   advance(g, 2);
-  assert.equal(g.getState().enemies[0].health, 76);
-  assert.equal(g.getState().towers[0].stats.damage, 8);
+  assert.equal(g.getState().enemies[0].health, 100 - 3 * TOWER_DEFINITIONS.watchtower.damage);
+  assert.equal(g.getState().towers[0].stats.damage, TOWER_DEFINITIONS.watchtower.damage);
 });
 test('Ember Watchtower burns after the source is sold, crediting a single owner bounty', () => {
   const g = evolved('long-watch', 'wide-dew');
@@ -140,7 +141,10 @@ test('Ember Watchtower burns after the source is sold, crediting a single owner 
   const start = g.getState();
   advance(g, 60);
   assert.equal(g.getState().enemies[0].burnTicks, 0);
-  assert.ok(Math.abs(g.getState().enemies[0].health - 80) < 1e-8);
+  assert.ok(
+    Math.abs(g.getState().enemies[0].health - (100 - TOWER_DEFINITIONS.watchtower.damage - 12)) <
+      1e-8,
+  );
   assert.equal(g.getState().gold[1], start.gold[1]);
 });
 test('Cinder patches remain after sale, expire in fixed steps and are detached in snapshots', () => {
@@ -152,7 +156,7 @@ test('Cinder patches remain after sale, expire in fixed steps and are detached i
   assert.equal(g.getState().groundEffects[0].remainingTicks, 60);
   g.sellTower(0, s.towers[0].id);
   advance(g, 20);
-  assert.ok(g.getState().enemies[0].health < 84);
+  assert.ok(g.getState().enemies[0].health < 100 - TOWER_DEFINITIONS['stone-lobber'].damage - 4);
   advance(g, 40);
   assert.deepEqual(g.getState().groundEffects, []);
 });
@@ -191,10 +195,13 @@ test('War Chime adds own-only strongest damage aura while retaining speed aura',
   g.placeTower(1, 7, 10);
   const s = g.getState();
   const own = s.towers.find((t) => t.type === 'watchtower' && t.seatId === 0)!;
-  assert.equal(own.stats.damage, 9.6);
+  assert.equal(own.stats.damage, TOWER_DEFINITIONS.watchtower.damage * 1.2);
   assert.equal(own.stats.attackRateBonus, 0.1);
   assert.ok(own.stats.damageAuraSourceId);
-  assert.equal(s.towers.find((t) => t.seatId === 1)!.stats.damage, 8);
+  assert.equal(
+    s.towers.find((t) => t.seatId === 1)!.stats.damage,
+    TOWER_DEFINITIONS.watchtower.damage,
+  );
 });
 test('Bounty Chime counts live own towers with strongest aura and drops bonus on sale', () => {
   const g = evolved('storm-song');

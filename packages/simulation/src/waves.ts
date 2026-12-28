@@ -30,8 +30,8 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
   wave('Meadow', 'First footsteps', 'Steady leaflings scout the glade.', 6, 22, 'leafling', {
     spawnInterval: 0.65,
   }),
-  wave('Meadow', 'A sudden breeze', 'Fragile gale runners move much faster.', 9, 30, 'runner'),
-  wave('Meadow', 'Crosswinds', 'Runners weave between steady leaflings.', 12, 38, 'leafling', {
+  wave('Meadow', 'A sudden breeze', 'Fragile gale runners move much faster.', 9, 26, 'runner'),
+  wave('Meadow', 'Crosswinds', 'Runners weave between steady leaflings.', 12, 30, 'leafling', {
     mix: [
       { species: 'leafling', count: 6 },
       { species: 'runner', count: 6 },
@@ -42,31 +42,32 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Pebble parade',
     'Pebblebacks resist direct hits; fire bypasses armor.',
     12,
-    42,
+    24,
     'armored',
+    { spawnInterval: 0.7 },
   ),
   wave(
     'Meadow',
     'The Meadow Warden',
     'An armored guardian leads a mixed escort.',
     10,
-    45,
+    36,
     'leafling',
     {
       mix: [
         { species: 'leafling', count: 5 },
         { species: 'armored', count: 5 },
       ],
-      boss: { species: 'meadow-warden', health: 300, speed: 2.25, bounty: 20, leakDamage: 3 },
+      boss: { species: 'meadow-warden', health: 250, speed: 2.25, bounty: 20, leakDamage: 3 },
     },
   ),
-  wave('Mosswood', 'Living moss', 'Mosslings recover health while alive.', 16, 58, 'regenerator'),
+  wave('Mosswood', 'Living moss', 'Mosslings recover health while alive.', 16, 70, 'regenerator'),
   wave(
     'Mosswood',
     'Running roots',
     'Runners rush ahead of regenerating mosslings.',
     18,
-    65,
+    82,
     'leafling',
     {
       mix: [
@@ -80,7 +81,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Bark and bloom',
     'Armored and regenerating creatures travel together.',
     20,
-    72,
+    96,
     'leafling',
     {
       mix: [
@@ -94,7 +95,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Overgrown trail',
     'Dense packs combine speed, armor and recovery.',
     24,
-    80,
+    112,
     'leafling',
     {
       spawnInterval: 0.3,
@@ -110,7 +111,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'The Moss Elder',
     'A recovering elder shelters a larger mixed escort.',
     22,
-    86,
+    130,
     'leafling',
     {
       spawnInterval: 0.35,
@@ -119,7 +120,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
         { species: 'armored', count: 6 },
         { species: 'runner', count: 6 },
       ],
-      boss: { species: 'moss-elder', health: 650, speed: 2.4, bounty: 35, leakDamage: 3 },
+      boss: { species: 'moss-elder', health: 900, speed: 2.4, bounty: 35, leakDamage: 3 },
     },
   ),
   wave(
@@ -127,7 +128,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Warm embers',
     'Emberlings resist slowing, but can still freeze.',
     24,
-    100,
+    185,
     'steadfast',
   ),
   wave(
@@ -135,7 +136,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Windborne sparks',
     'Slow-resistant emberlings accompany swift runners.',
     26,
-    112,
+    215,
     'leafling',
     {
       mix: [
@@ -149,7 +150,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'Cinders in the moss',
     'A dense slow-resistant, regenerating swarm.',
     30,
-    128,
+    250,
     'leafling',
     {
       spawnInterval: 0.25,
@@ -164,7 +165,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'The gathering',
     'All five woodland species approach together.',
     35,
-    145,
+    290,
     'leafling',
     {
       spawnInterval: 0.3,
@@ -182,7 +183,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
     'The Ember Ancient',
     'The final guardian combines armor, recovery and slow resistance.',
     30,
-    150,
+    335,
     'leafling',
     {
       spawnInterval: 0.3,
@@ -193,7 +194,7 @@ export const DEFAULT_WAVES: WaveDefinition[] = [
         { species: 'regenerator', count: 6 },
         { species: 'steadfast', count: 6 },
       ],
-      boss: { species: 'ember-ancient', health: 1200, speed: 2.5, bounty: 50, leakDamage: 3 },
+      boss: { species: 'ember-ancient', health: 2000, speed: 2.5, bounty: 50, leakDamage: 3 },
     },
   ),
 ];

@@ -188,3 +188,29 @@ Verified integrated 51/51 focused checks covering levels, telemetry, workbench A
 ## Selected-player wave scaling - 2026-12-27
 
 Base counts/mix entries now represent one selected player. Simulation initializes cached scaled waves from base options and rebuilds them only during lobby capacity changes/reset; all spawning, boss health and wave briefing consume the same definitions. Boss health scales linearly while boss count stays one; ordinary health and intervals remain unchanged. Current occupants never determine difficulty. Mixed species remain round-robin and entrances share the scaled population without adding another multiplier. Six-player solo challenge,1-6 populations, boss species multipliers, capacity locking, seat churn/pause/later waves/rematch and diagnostic accounting are covered by focused checks. No transport or schema additions. The local workbench automatically inherits this behavior. See session log for exact verification.
+
+## Competitive lane survival - 2026-12-27
+
+Implemented map-owned competitive rules with frozen competitor roster, independent seat lives/life-card maxima, per-lane base populations/bosses and lane-restricted direct/splash/status/fire effects. Eliminations purge enemies/effects/offers/spawns, stop income and deny actions while retaining visible towers. Last survivor wins only for initialroster>=2; solo runs until defeat and simultaneous final losses have no winner. After15waves, bounded stronger five-wave cycles continue. Team scaling/economy remains unchanged. Added strict lane-map validation and registered Five Quiet Valleys with exact five6x15 build areas and9wall-column separators. Guide:competitive-mode.md.
+
+Seven new rules checks and four lane-map checks pass; integrated server roster/pause/stream checks and legacy map/catalog/codec subset pass. Broader evolved-effect combinations and real competitive balance remain future work. Final exact commands/results are in the session log.
+
+## Damage and post-boss tuning - 2026-12-28
+
+Implemented shared base damage7/10, reduced damage/speed cards and stronger campaign HP/bosses, with postboss jumps of40% and~42%. Competitive endless now scales cycle start from previous final template so wave16 cannot reset health downward; existing bounds and cadence remain. Root owns data, simulation default/loop tuning, sampler and new focused opening/boundary checks. Focused test delegate owns existing assertion alignment; unrelated historical scaling failures retained. Guide: balance-tuning.md.
+
+Twelve isolated samples on both maps saved before/after: both openings still clear; wave5/competitivewave6 leak more. Later static presets were already overwhelmed, so no advanced/full-run balance claim. New normal80gold opening tests pass in team and competitive, alongside loop boundary, combat/paidlevel/preview subset42/42. Costs, income, paidlevel power, support and evolution abilities unchanged. Next: use actual maze/evolution layouts before tuning those additional levers.
+
+## Guaranteed boss evolution and shared reroll budget - 2026-12-28
+
+Implemented pending-offer repair on building and selling: boss drafts keep an eligible evolution even if initially only items were usable. Full3item drafts replace1item when a newly built scope/prerequisite enables evolution, preserving2choices/identity/deadline. Shared choice builder covers initial and rerolled cards/boss spoils with existing rarity, genericfallback and usable-item guarantees. Three rerolls per seat/run; stale/missing/exhausted/inactive requests spend nothing, rerolls issue freshIDs and preserve clocks. Reset restores3. No new combat or timing rules.
+
+Six focused rules checks pass, including32seed boss guarantees, locked/ineligible scopes, live build/sell repairs, shared normal/boss budget, deterministic independent seats, clock invariance and eliminated-seat denial. Root integration adds server/reconstruction/preview/workbench and selected eligibility/prerequisite regressions. See session-log.md for exact commands. Existing six historical scaling assertions remain outside scope.
+
+## Centered seven-column lanes - 2026-12-28
+
+Expanded Five Quiet Valleys to7x15buildcells per seat(105each), total73x19. Spawn/goal align with each lane's central fourthcolumn;9wallcolumns keep minimumcrosslane distance10. Updated geometry/isolation/marker checks and fixture coordinates; browser projection now derives dimensions from catalogue. Eight focused map/model/opening/healthboundary checks pass plus the outer-lane browsercase. Saved earlier balance comparisons retain their historical6columnlayout and are labelled accordingly. No rule/schema change.
+
+## Opening-wave easing - 2026-12-28
+
+Adjusted firstfive from feedback: health22/26/30/24/36, wave4 spawning0.7s ratherthan0.5, firstboss250. Armor creates a bigger direct-damage spike than baseHP suggests; preserved its trait and reduced its introductorywave HP. Added a focused wave4 test with190gold mixedbuild, budget derived from firstthree normalwave payouts, no card/item/evolution assistance. Clears all12 in LongGlade and a competitive lane; previous identical competitivebuild leaked12 and prior LongGlade layout11. Normal80gold wave1 and laterendlessboundary still pass. No changesafterwave5. Broader build/multiplayer balance remains playtestwork.

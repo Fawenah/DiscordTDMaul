@@ -159,3 +159,19 @@ A separate tools/balance-workbench UI supports presets/maps/seeds/seats, paused 
 ## Difficulty selection explanation - 2026-12-27
 
 Camp creation and the friends menu explain that selected player count scales monster numbers and boss health even with empty seats, and locks at match start. Existing wave briefing receives scaled species counts from the server. Fork browser checkpoint verifies36ordinary monsters for six selected seats with only two connected controllers, including prior takeover/refresh behavior. No renderer changes.
+
+## Competitive interface and camera alignment - 2026-12-27
+
+Added Team/Competitive selector filtering shipped maps, contextual mode guidance, own-lane life HUD and always-visible lane standings with eliminated wave/winner status. Inactive/eliminated seats have read-only gameplay controls; takeover/rematch retain their roles. Competitive waves display Endless; life reward descriptions refer to own lane. Workbench selected-seat life text supports competitive snapshots.
+
+Changed Board.resetView camera from(18,23,18) to(3,26,26): roughly7degrees yaw rather than45degrees, with elevated3D view retained. Orthographic auto-fit, zoom, reset and raycast placement still use the same camera. Updated existing mouse projection helper. Visually inspected Five Quiet Valleys screenshot at1440x960; all five lanes fit with clear outer lanes. New short browser case builds via real clicks in lanes1and5 and verifies per-player elimination/inactive slots/winner. Existing card and boss/item-click cases also pass. Scope adds no camera rotation UI or simulation changes for camera adjustment.
+
+## Tuning value presentation - 2026-12-28
+
+Damage/card tuning flows through shared definitions into buttons, inspection, paid upgrades and reward footers; no new UI interaction. Focused browser checks verify Watchtower7to8.4 paid preview, takeover/refund/neighbour isolation, workbench current stats and card footer updates after sale. Updated stale footer wording assertion to current Level1 note. Existing browser numeric expectations aligned; no broad browser replay. See balance-tuning.md for values and sample limitations.
+
+## Reward reroll controls - 2026-12-28
+
+Reward panel has Reroll with remaining uses and help explaining3shared uses perrun/no deadline extension. Run upgrades displays remaining budget. Pending rerolls disable both the button and old choices, tied to the captured offerID; guards clear on updatedoffer/rejection/timeout/disconnect. Spectators/inactive/eliminated/terminal/disconnected/zero-budget cannot reroll. Hiding/reopening/refresh preserves budget. Preview fallback progression includes the new requiredfield. Workbench exposes the same action and budget through its local UI.
+
+Two final built Chrome cases pass: ordinary doubleclick spends once, same deadline/countdown, hide/reopen/refresh and exhaustion; bossreroll keeps an evolution and summary remainder. No broad browser replay. Protocol15; refresh older clients. Exact verification in session-log.md.

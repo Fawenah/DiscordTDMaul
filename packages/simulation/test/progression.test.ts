@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  TOWER_DEFINITIONS,
   CARD_DEFINITIONS,
   ITEM_DEFINITIONS,
   VARIANT_DEFINITIONS,
@@ -304,7 +305,14 @@ test('card modifiers affect only the choosing seat and apply to existing and fut
   assert.ok(
     after.towers
       .filter((t) => t.type === 'stone-lobber')
-      .every((t) => Math.abs(t.stats.damage - 12 * 1.08) < 1e-9),
+      .every(
+        (t) =>
+          Math.abs(
+            t.stats.damage -
+              TOWER_DEFINITIONS['stone-lobber'].damage *
+                (1 + CARD_DEFINITIONS['stout-ammunition'].bonuses.damage!),
+          ) < 1e-9,
+      ),
   );
   assert.deepEqual(after.progression[1].cards, {});
 });
@@ -432,7 +440,10 @@ test('item reward targeting rejects foreign, occupied and incompatible towers wi
   }
   const target = state.towers.find((t) => t.type === 'stone-lobber')!;
   assert.equal(choose(g, choice, 0, target.id).ok, true);
-  assert.equal(g.getState().towers.find((t) => t.id === target.id)!.stats.damage, 18);
+  assert.equal(
+    g.getState().towers.find((t) => t.id === target.id)!.stats.damage,
+    TOWER_DEFINITIONS['stone-lobber'].damage * 1.5,
+  );
   const second = until(g, (s) => s.wave === 2 && s.intermissionTicks === 200);
   const secondItem = second.progression[0].offer!.choices.find((c) => c.kind === 'item')!;
   assert.equal(
@@ -483,7 +494,7 @@ test('selling returns the exact equipped item to storage for explicit reattachme
   assert.equal(g.getState().progression[0].storage.length, 1);
   assert.equal(g.equipItem(0, instance, state.towers[1].id).ok, true);
   assert.equal(g.getState().towers[1].itemInstanceId, instance);
-  assert.equal(g.getState().towers[1].stats.damage, 18);
+  assert.equal(g.getState().towers[1].stats.damage, TOWER_DEFINITIONS['stone-lobber'].damage * 1.5);
 });
 
 test('automatic item rewards go into storage rather than silently equipping a tower', () => {

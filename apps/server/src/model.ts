@@ -80,6 +80,10 @@ export function parseCommand(raw: unknown): Command | null {
         return null;
       action = { type: a.type, itemId: a.itemId, towerId: a.towerId };
       break;
+    case 'rerollReward':
+      if (!exact(a, ['type', 'offerId']) || !identifier(a.offerId)) return null;
+      action = { type: a.type, offerId: a.offerId };
+      break;
     case 'chooseReward': {
       const hasTarget = Object.hasOwn(a, 'towerId');
       if (
@@ -152,7 +156,14 @@ export class LobbyModel {
       .sort((a, b) => a.seatId - b.seatId)
       .map(({ seatId: id }) => ({
         id,
-        label: id === 0 ? 'Village glade' : id === 1 ? 'High meadow' : `Player ${id + 1}`,
+        label:
+          map.mode === 'competitive'
+            ? `Lane ${id + 1}`
+            : id === 0
+              ? 'Village glade'
+              : id === 1
+                ? 'High meadow'
+                : `Player ${id + 1}`,
         status: 'available',
         occupant: null,
         controllerId: null,
@@ -296,16 +307,21 @@ export class LobbyModel {
       participants: [...this.sessions.values()].map((s) => s.participant),
       activeSeatCount: this.activeSeatCount,
       hostId: this.hostId,
-      paused: !this.seats.slice(0, this.activeSeatCount).some((s) => s.status === 'occupied'),
+      paused: !this.hasPlayingController(),
       serverTime: this.now(),
     });
   }
 
   step() {
     this.sweep();
-    if (!this.seats.slice(0, this.activeSeatCount).some((seat) => seat.status === 'occupied'))
-      return;
+    if (!this.hasPlayingController()) return;
     if (this.game.step()) this.revision++;
+  }
+
+  private hasPlayingController() {
+    return this.seats
+      .slice(0, this.activeSeatCount)
+      .some((seat) => seat.status === 'occupied' && this.game.isSeatActive(seat.id));
   }
 
   private apply(session: Session, action: Action): Omit<CommandResult, 'id'> {
@@ -344,11 +360,19 @@ export class LobbyModel {
     if (action.type === 'startMatch' || action.type === 'resetMatch') {
       if (id !== this.hostId)
         return fail('HOST_ONLY', 'Only the seated host can start or reset the match.');
-      return action.type === 'startMatch' ? this.game.startMatch() : this.game.reset();
+      return action.type === 'startMatch'
+        ? this.game.startMatch(
+            this.seats
+              .slice(0, this.activeSeatCount)
+              .filter((seat) => seat.status !== 'available')
+              .map((seat) => seat.id),
+          )
+        : this.game.reset();
     }
     if (action.type === 'startWave') return this.game.startWave();
     if (action.type === 'chooseReward')
       return this.game.chooseReward(owned.id, action.offerId, action.choiceId, action.towerId);
+    if (action.type === 'rerollReward') return this.game.rerollReward(owned.id, action.offerId);
     if (action.type === 'equipItem')
       return this.game.equipItem(owned.id, action.itemId, action.towerId);
     if (action.type === 'upgradeTower') return this.game.upgradeTower(owned.id, action.towerId);

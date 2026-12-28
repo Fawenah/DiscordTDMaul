@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  TOWER_DEFINITIONS,
   ENEMY_DEFINITIONS,
   type EnemySpecies,
   type GameMap,
@@ -124,9 +125,9 @@ test('species profiles apply health/speed and armor reduces direct hits only', (
   const leaf = checkpoint('leafling').getState().enemies[0];
   const shell = checkpoint('armored').getState().enemies[0];
   const runner = checkpoint('runner', false).getState().enemies[0];
-  assert.equal(leaf.health, 92);
+  assert.equal(leaf.health, 100 - TOWER_DEFINITIONS.watchtower.damage);
   assert.equal(shell.maxHealth, 135);
-  assert.ok(Math.abs(shell.health - (135 - 8 * 0.7)) < 1e-8);
+  assert.ok(Math.abs(shell.health - (135 - TOWER_DEFINITIONS.watchtower.damage * 0.7)) < 1e-8);
   assert.equal(runner.maxHealth, 70);
   assert.ok(runner.y > checkpoint('leafling', false).getState().enemies[0].y);
 });
@@ -134,7 +135,7 @@ test('species profiles apply health/speed and armor reduces direct hits only', (
 test('regeneration is stepped, capped, and cannot prevent lethal final-hit credit', () => {
   const game = checkpoint('regenerator');
   const first = game.getState().enemies[0];
-  assert.equal(first.health, first.maxHealth - 8);
+  assert.equal(first.health, first.maxHealth - TOWER_DEFINITIONS.watchtower.damage);
   assert.equal(game.getState().enemies[0].health, first.health);
   game.step();
   assert.ok(Math.abs(game.getState().enemies[0].health - first.health - 0.11) < 1e-8);
@@ -179,7 +180,11 @@ test('armor does not reduce continuous fire and slow resistance does not weaken 
   const fire = evolvedBell('wide-dew', 'armored');
   fire.step();
   const target = fire.getState().enemies[0];
-  assert.ok(Math.abs(target.maxHealth - target.health - (8 * 0.7 + 6 * 0.05)) < 1e-8);
+  assert.ok(
+    Math.abs(
+      target.maxHealth - target.health - (TOWER_DEFINITIONS.watchtower.damage * 0.7 + 6 * 0.05),
+    ) < 1e-8,
+  );
   const ice = evolvedBell('deep-dew', 'steadfast');
   for (let i = 0; i < 1000 && !ice.getState().enemies.some((enemy) => enemy.freezeTicks > 0); i++)
     ice.step();

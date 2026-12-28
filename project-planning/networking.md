@@ -123,3 +123,11 @@ The overseer's load probe exposed roughly 16 simulation callbacks/second on Wind
 ## Paid-level command and state replication - 2026-12-27
 
 Protocol 13 adds level/upgradeGold to towers and strict upgradeTower(towerId) parsing. Existing controller authorization/deduplication routes to GameSimulation; spectators, forged costs/stats and foreign ownership reject. Field deltas include the new fields. Three new server checks cover shape/permissions, replay-once spending, funds, resume/takeover and real SDK stream reconstruction. Seven combined server/codec/stream checks passed in 2.043 seconds. The local balance tool reuses strict command parsing on a separate loopback endpoint with origin/Host/size/generation restrictions; no production debug route added.
+
+## Competitive roster and protocol14 - 2026-12-27
+
+Simulation owns competitive rules. LobbyModel passes occupied/reserved seatIDs on start and consults simulation isSeatActive for no-controller pause, so an eliminated connected player cannot keep disconnected survivors running. Lane labels come from competitive map mode. Existing permissions/dedup/reservation/takeover stay in transport. Protocol14 carries mode/seatLives/winnerSeatIds through root-field deltas and map summaries expose mode. Two focused competitive model checks and codec reconstruction pass, including inactive-slot mutation denial, roster preservation, inherited assets and pause/resume. No public hosting or durable persistence added.
+
+## Reward rerolls - 2026-12-28
+
+Protocol15 adds strict rerollReward payload with only type+boundedofferId. Existing seat-controller routing delegates all budget/eligibility/deadline logic to simulation; clients cannot forge remainingcount/choices/seat. Three focused server checks pass: strictpayload and spectator/foreign/stale denial, replay-once spending, one shared3use card/boss budget, rematchreset, refresh/takeover and JSON patch reconstruction of newbudget/replacementoffer. Existing progression root deltas carry the field; no extra per-entity codec change required.

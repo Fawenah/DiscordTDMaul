@@ -1,5 +1,6 @@
 import {
   CARD_DEFINITIONS,
+  REWARD_REROLLS_PER_RUN,
   TOWER_DEFINITIONS,
   TOWER_TYPES,
   VARIANT_DEFINITIONS,
@@ -28,6 +29,7 @@ export function cardTowerPreviews(
     towers.filter((tower) => tower.seatId === seatId).map((tower) => tower.type),
   );
   const upgraded: SeatProgression = {
+    rerollsRemaining: REWARD_REROLLS_PER_RUN,
     seatId,
     builtTypes: [],
     paths: {},

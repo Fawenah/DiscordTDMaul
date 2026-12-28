@@ -60,7 +60,7 @@ test('map catalog and room creation accept only registered map IDs; joiners inhe
     assert.equal(catalog.defaultMapId, 'starter-glade');
     assert.deepEqual(
       catalog.maps.map((map) => map.id),
-      ['starter-glade', 'starter-glade-thin', 'fork-in-the-road'],
+      ['starter-glade', 'starter-glade-thin', 'fork-in-the-road', 'five-lanes'],
     );
     const sdk = new Client(`ws://127.0.0.1:${address.port}`);
     const base = { name: 'Owner', protocolVersion: PROTOCOL_VERSION, activeSeatCount: 2 };

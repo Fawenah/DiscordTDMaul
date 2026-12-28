@@ -5,7 +5,7 @@ import { CARD_DEFINITIONS } from '@woodland/contracts';
 import { createGameServer } from '../../apps/server/src/server.ts';
 import { SCENARIOS } from '../fixtures/scenarios.ts';
 
-// Matches the fixed isometric camera, without exposing application internals.
+// Matches the fixed, slightly angled camera, without exposing application internals.
 async function clickCell(page: Page, x: number, y: number) {
   const board = page.locator('#board');
   await board.scrollIntoViewIfNeeded();
@@ -13,7 +13,7 @@ async function clickCell(page: Page, x: number, y: number) {
   if (!bounds) throw new Error('Board is not visible');
   const aspect = bounds.width / bounds.height;
   const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 200);
-  camera.position.set(18, 23, 18);
+  camera.position.set(3, 26, 26);
   camera.lookAt(0, 0, 0);
   camera.updateMatrixWorld();
   let extentX = 0;

@@ -248,6 +248,9 @@ export async function createWorkbenchServer(options: { port?: number } = {}) {
                 case 'chooseReward':
                   result = simulation.chooseReward(seat, a.offerId, a.choiceId, a.towerId);
                   break;
+                case 'rerollReward':
+                  result = simulation.rerollReward(seat, a.offerId);
+                  break;
                 case 'equipItem':
                   result = simulation.equipItem(seat, a.itemId, a.towerId);
                   break;

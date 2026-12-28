@@ -2,6 +2,7 @@ import type { GameMap, Tile, Tower } from '@woodland/contracts';
 import data from '../../../maps/starter-glade.v1.json' with { type: 'json' };
 import thinData from '../../../maps/starter-glade_thin.v1.json' with { type: 'json' };
 import forkData from '../../../maps/fork-in-the-road.v1.json' with { type: 'json' };
+import laneData from '../../../maps/five-lanes.v1.json' with { type: 'json' };
 
 const key = (x: number, y: number) => `${x},${y}`;
 function requireMap(condition: unknown, message: string): asserts condition {
@@ -51,10 +52,18 @@ export function validateMap(value: unknown): GameMap {
       'buildZones',
       'spawns',
       'goals',
+      'mode',
+      'lanes',
     ],
     'map',
   );
   requireMap(source.schemaVersion === 1, 'schemaVersion must be 1');
+  requireMap(
+    source.mode === undefined || source.mode === 'team' || source.mode === 'competitive',
+    'mode must be team or competitive',
+  );
+  const mode = source.mode ?? 'team';
+  requireMap(mode === 'competitive' || source.lanes === undefined, 'team maps cannot define lanes');
   const id = identifier(source.id, 'id');
   requireMap(
     typeof source.name === 'string' && source.name.trim().length > 0 && source.name.length <= 100,
@@ -191,6 +200,72 @@ export function validateMap(value: unknown): GameMap {
     spawns,
     goals,
   };
+  if (source.mode !== undefined) map.mode = mode;
+  if (mode === 'competitive') {
+    requireMap(
+      Array.isArray(source.lanes) && source.lanes.length === zoneCount,
+      'competitive maps require one lane per build zone',
+    );
+    requireMap(
+      spawns.length === zoneCount && goals.length === zoneCount,
+      'competitive lanes require one unique spawn and goal per build zone',
+    );
+    const laneSeats = new Set<number>();
+    const laneSpawns = new Set<string>();
+    const laneGoals = new Set<string>();
+    map.lanes = source.lanes
+      .map((raw, i) => {
+        const lane = object(raw, `lanes[${i}]`);
+        fields(lane, ['seatId', 'spawnId', 'goalId'], 'lane');
+        requireMap(
+          typeof lane.seatId === 'number' &&
+            Number.isInteger(lane.seatId) &&
+            seats.has(lane.seatId) &&
+            !laneSeats.has(lane.seatId),
+          'lane seat IDs must map each build zone exactly once',
+        );
+        const seatId = lane.seatId;
+        const spawnId = identifier(lane.spawnId, 'lane.spawnId');
+        const goalId = identifier(lane.goalId, 'lane.goalId');
+        const spawn = spawns.find((entry) => entry.id === spawnId);
+        const goal = goals.find((entry) => entry.id === goalId);
+        requireMap(
+          spawn &&
+            goal &&
+            spawn.goalId === goalId &&
+            !laneSpawns.has(spawnId) &&
+            !laneGoals.has(goalId),
+          'lanes require unique matching spawn and goal references',
+        );
+        laneSeats.add(seatId);
+        laneSpawns.add(spawnId);
+        laneGoals.add(goalId);
+        const connected = reachableCells(map, spawn.tile);
+        requireMap(connected.has(key(...goal.tile)), `lane ${seatId} cannot reach its goal`);
+        for (const zone of buildZones) {
+          requireMap(
+            zone.tiles.every((cell) => connected.has(key(...cell)) === (zone.seatId === seatId)),
+            `lane ${seatId} must contain its own build zone and be isolated from other zones`,
+          );
+        }
+        for (const marker of [...spawns, ...goals]) {
+          requireMap(
+            connected.has(key(...marker.tile)) === (marker.id === spawnId || marker.id === goalId),
+            `lane ${seatId} must be isolated from other lane markers`,
+          );
+        }
+        const blocked = new Set(
+          buildZones.find((zone) => zone.seatId === seatId)!.tiles.map((cell) => key(...cell)),
+        );
+        requireMap(
+          routeBetween(map, spawn.tile, goal.tile, blocked).length === 0,
+          `lane ${seatId} can bypass its build zone`,
+        );
+        return { seatId, spawnId, goalId };
+      })
+      .sort((a, b) => a.seatId - b.seatId);
+    return map;
+  }
   const solo = new Set(buildZones[0].tiles.map(([x, y]) => key(x, y)));
   for (const spawn of spawns) {
     const goal = goals.find((goal) => goal.id === spawn.goalId)!;
@@ -233,6 +308,26 @@ export function canPlaceTower(
     return reject('occupied', 'A tower already occupies that cell.');
   // Full blockades are allowed; enemies will breach towers in milestone 2.
   return { ok: true, code: 'ok', message: 'Tower placement is valid.' };
+}
+
+function reachableCells(map: GameMap, start: Tile): Set<string> {
+  const visited = new Set([key(...start)]);
+  const queue: Tile[] = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const [x, y] = queue[head];
+    for (const [a, b] of [
+      [x + 1, y],
+      [x - 1, y],
+      [x, y + 1],
+      [x, y - 1],
+    ]) {
+      const cell = key(a, b);
+      if (map.terrainRows[b]?.[a] !== '.' || visited.has(cell)) continue;
+      visited.add(cell);
+      queue.push([a, b]);
+    }
+  }
+  return visited;
 }
 
 function routeBetween(map: GameMap, start: Tile, goal: Tile, blocked = new Set<string>()): Tile[] {
@@ -281,7 +376,12 @@ export function findRoute(map: GameMap, blocked = new Set<string>()): Tile[] {
   return spawn && goal ? routeBetween(map, spawn.tile, goal.tile, blocked) : [];
 }
 export const DEFAULT_MAP_ID = 'starter-glade';
-const mapCatalog = [validateMap(data), validateMap(thinData), validateMap(forkData)];
+const mapCatalog = [
+  validateMap(data),
+  validateMap(thinData),
+  validateMap(forkData),
+  validateMap(laneData),
+];
 
 /** Resolve only shipped maps; each room receives its own mutable copy. */
 export function getMap(mapId: unknown = undefined): GameMap {
@@ -293,7 +393,8 @@ export function getMap(mapId: unknown = undefined): GameMap {
 
 /** Metadata is detached too, so callers cannot mutate the registry. */
 export function getMapSummaries() {
-  return mapCatalog.map(({ id, name, width, height, supportedPlayerCounts }) => ({
+  return mapCatalog.map(({ id, name, width, height, supportedPlayerCounts, mode }) => ({
+    mode: mode ?? 'team',
     id,
     name,
     width,

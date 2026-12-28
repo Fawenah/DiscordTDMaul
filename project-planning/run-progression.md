@@ -1,6 +1,6 @@
 # Run progression, evolution and item storage
 
-Status: implemented; current integration checks are recorded in session-log.md. Updated 2026-12-26. Systems owns rules, networking owns authorized commands, client owns presentation, and the overseer integrates contracts and checks.
+Status: implemented; current integration checks are recorded in session-log.md. Balance values and reward rerolls updated 2026-12-28; see balance-tuning.md. Systems owns rules, networking owns authorized commands, client owns presentation, and the overseer integrates contracts and checks.
 
 ## Run and reward timing
 
@@ -9,6 +9,10 @@ A run has fifteen waves in three acts: Meadow (1–5), Mosswood (6–10), and Em
 After an ordinary wave, each active seat receives three upgrade cards and selects one. The offer remains available through the intermission **and the entire following wave**. For example, wave-1 cards expire when wave 2 ends, not when wave 2 starts. At the deadline the server chooses one eligible offered reward randomly, then deals the next wave's offer. Random selection is seeded independently per seat/offer, so reconnecting does not reroll it. A final-wave deadline resolves before the run ends; there is no new unusable final draft. Defeat resolves outstanding offers once before the terminal outcome.
 
 Boss rewards follow the same deadline. A wave ends only after all scheduled walkers and its boss have spawned and been killed or escaped. Killing the boss alone never ends a mixed wave.
+
+Each seat starts with **three free rerolls per run**, shared between ordinary cards and boss rewards. The Reroll button shows remaining uses; Run upgrades also lists the budget. A reroll replaces the three choices using current eligibility, seeded rarity rolls and the same boss guarantees. Choices can repeat, particularly in small eligible pools. It never grants a reward, charges gold, advances the wave, resets the ten-second break or extends the offer deadline. It creates a new offer ID, so clicks on the previous offer reject without spending another use. Hidden/reopened offers and reconnect do not spend rerolls; seat takeover inherits the remainder. Rematch restores three. Spectators and eliminated/inactive competitors cannot reroll.
+
+Every boss draft includes at least one usable item and, when available, at least one eligible tower evolution. This also applies to rerolls and pending-offer refreshes. Building a new tower or historical prerequisite while an item-only boss offer is open immediately inserts an eligible evolution, preserving two existing choices, offer identity and deadline. Selling a tower removes newly unusable choices and retains the evolution guarantee if another evolution remains available. A chosen path, missing prerequisites or lack of a currently built matching tower can legitimately leave no eligible evolution; in that case the draft contains usable items. Ordinary offers do not redraw merely because a new tower type is built.
 
 All-controller absence freezes combat and intermission clocks without catch-up. One absent or unresponsive seat does not pause other players. Offers, earned rewards, storage and paths belong to seats; reconnect and takeover preserve them. Rematch clears all run assets and changes the reward seed.
 
@@ -24,10 +28,10 @@ Generic rewards are always available, including to a seat with no towers, and af
 | Village heart | +1 shared life immediately | Shared village |
 | Supply cache | +5 gold immediately | Seat treasury |
 | Harvest ledger | +3 gold per completed wave | Seat income |
-| Quick hands | +5% attack speed | Own attack towers; requires an attack tower |
-| Stout ammunition | +8% damage | Own attack towers; requires an attack tower |
-| Watchful craft | +12% damage | Own Watchtowers |
-| Heavy stones | +10% damage | Own Stone lobbers |
+| Quick hands | +4% attack speed | Own attack towers; requires an attack tower |
+| Stout ammunition | +6% damage | Own attack towers; requires an attack tower |
+| Watchful craft | +9% damage | Own Watchtowers |
+| Heavy stones | +8% damage | Own Stone lobbers |
 | Lingering dew | +5 percentage points of slow | Own Dew bells |
 | Steady wind | +3 percentage points of aura | Own Wind chimes |
 
@@ -39,7 +43,7 @@ Cards apply immediately to existing and future matching own towers. Type-specifi
 
 ## Boss waves and evolution paths
 
-Boss waves occur at 5, 10 and 15, mixed with themed escorts. The Meadow Warden has 300 health, speed 2.25, 25% direct-hit armor and a 20-gold bounty. The Moss Elder has 650 health, speed 2.4, 1% maximum-health regeneration per second and a 35-gold bounty. The Ember Ancient has 1200 health, speed 2.5, 20% armor, 0.5% regeneration, 50% ordinary-slow resistance and a 50-gold bounty. Each costs three lives on escape. These are preliminary balance values. Wave 6 exercises the first reward and wave 11 onward the second.
+Boss waves occur at 5, 10 and 15, mixed with themed escorts. The Meadow Warden has 250 base health, speed 2.25, 25% direct-hit armor and a 20-gold bounty. The Moss Elder has 900 base health, speed 2.4, 1% maximum-health regeneration per second and a 35-gold bounty. The Ember Ancient has 2000 base health, speed 2.5, 20% armor, 0.5% regeneration, 50% ordinary-slow resistance and a 50-gold bounty. Team boss health scales by selected players; competitive lanes each receive one base-health boss. Each costs three lives on escape. These are preliminary balance values. Wave 6 exercises the first reward and wave 11 onward the second.
 
 Boss rewards replace the ordinary draft with three random choices drawn from eligible items and evolutions. Include at least one item and an eligible evolution when available. With no eligible evolutions, use eligible items. Three universal items keep the pool usable even without towers.
 
@@ -75,7 +79,7 @@ Foreign targets, occupied slots, incompatible types and stale item IDs are rejec
 
 ## Base towers, economy and modifier rules
 
-All four upgradeable base types and Walls use square 1x1 footprints and destructible health. Starting gold is 80. Costs/refunds are Watchtower 20/15, Stone lobber 35/26, Dew bell 25/18, Wind chime 30/22, Wall 5/3. Base health is 100. Watchtower deals 8 damage every 0.65 seconds at range 3.2; Stone lobber deals 12 every 1.4 seconds at range 3.5 with radius-1.25 splash capped at eight targets; Dew bell slows by 25% within 2.5 cells; Wind chime gives +10% attack rate to nearby own attack towers within 2.5 cells. Walls only block movement: no range, attacks, card modifiers, item slots or evolution. They count as live owned buildings for Bounty Chime's building count, but cannot receive its aura. They breach as quickly as other 100-health towers.
+All four upgradeable base types and Walls use square 1x1 footprints and destructible health. Starting gold is 80. Costs/refunds are Watchtower 20/15, Stone lobber 35/26, Dew bell 25/18, Wind chime 30/22, Wall 5/3. Base health is 100. Watchtower deals 7 damage every 0.65 seconds at range 3.2; Stone lobber deals 10 every 1.4 seconds at range 3.5 with radius-1.25 splash capped at eight targets; Dew bell slows by 25% within 2.5 cells; Wind chime gives +10% attack rate to nearby own attack towers within 2.5 cells. Walls only block movement: no range, attacks, card modifiers, item slots or evolution. They count as live owned buildings for Bounty Chime's building count, but cannot receive its aura. They breach as quickly as other 100-health towers.
 
 Walker kills pay 2 gold immediately to the final-hit tower's seat. Bounty banner adds +1 only for its equipped tower's kills. The Legendary card and strongest eligible own Bounty Chime add percentages of base bounty, with centigold carry; their percentages add rather than compound. Each current own live tower contributes 1% to Bounty Chime income, capped at 20%. Selling reduces that count immediately; repeated build/sell does not permanently grow it. Other seats never receive the effect. Completing a wave pays every active seat 20 bonus gold plus its wave-income cards and equipped wave-income items. Stored/destroyed items grant nothing. Bosses carry their own bounties. Leaks and nonlethal damage pay nothing. A defeat does not pay a completion bonus. Earned gold and fractional carry survive seat takeover.
 
@@ -87,7 +91,7 @@ Derived stats are recomputed from base stats, seat card ranks, chosen path, equi
 
 Protocol 9 adds Wall to the tower roster; snapshots include the selected camp map, per-seat card ranks keyed by tier, chosen paths, build history, live offers with expiresAfterWave, stored item instances, last manual/random reward, shared intermission ticks, run seed, tower item instance/path, derived aura stats, enemy status timers and ground effects. Overhead hourglass/flame/snowflake icons reflect simultaneous active statuses, including continuous fire areas. The healthRegen snapshot field remains zero for compatibility; no regeneration rule runs. Matches remain in memory; no durable or account progression is implied.
 
-Commands are chooseReward(offerId, choiceId, towerId?) and equipItem(itemId, towerId), authorized against the current seat controller. Clients cannot supply stats, definitions, deadlines, seeds or another seat ID. Offers remain valid during the following wave; end-wave resolution is atomic before new offers. Late, duplicate and former-controller requests cannot grant extra rewards. No-controller pause applies to all active simulation time.
+Commands are chooseReward(offerId, choiceId, towerId?), rerollReward(offerId) and equipItem(itemId, towerId), authorized against the current seat controller. Protocol 15 includes each seat's rerollsRemaining alongside its progression. Clients cannot supply stats, definitions, deadlines, seeds, reroll budgets or another seat ID. Offers remain valid during the following wave; end-wave resolution is atomic before new offers. Late, duplicate and former-controller requests cannot grant extra rewards or spend additional rerolls. No-controller pause applies to all active simulation time.
 
 The client separates next-wave countdown from the end-wave reward deadline, keeps cards usable during combat, explains random defaults and storage, labels current/base stats and sources, and supports keyboard selection and item targeting. Spectators inspect but cannot mutate. Map controls stay available during choices.
 

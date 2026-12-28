@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  TOWER_DEFINITIONS,
   CARD_DEFINITIONS,
   getTowerUpgradeCost,
   getTowerUpgradePreview,
@@ -82,7 +83,7 @@ test('paid levels charge escalating costs on one instance and preview equals aut
   assert.equal(s.towers[0].level, 3);
   assert.equal(s.towers[0].upgradeGold, 52);
   assert.equal(g.goldFor(0), money - 52);
-  assert.equal(s.towers[0].stats.damage, 8 * 1.4);
+  assert.equal(s.towers[0].stats.damage, TOWER_DEFINITIONS.watchtower.damage * 1.4);
   assert.equal(s.towers[1].level, 1);
   assert.equal(s.towers[2].level, 1);
   const preview = getTowerUpgradePreview(s.towers[0]);
@@ -256,8 +257,12 @@ test('paid damage composes with seat cards and local items without consuming car
         const bonus = CARD_DEFINITIONS[choice.cardId].bonuses.damage!;
         assert.equal(g.chooseReward(0, offer.id, choice.id).ok, true);
         const [a, b] = g.getState().towers;
-        assert.ok(Math.abs(a.stats.damage - 8 * (1 + bonus) * 1.2) < 1e-8);
-        assert.ok(Math.abs(b.stats.damage - 8 * (1 + bonus)) < 1e-8);
+        assert.ok(
+          Math.abs(a.stats.damage - TOWER_DEFINITIONS.watchtower.damage * (1 + bonus) * 1.2) < 1e-8,
+        );
+        assert.ok(
+          Math.abs(b.stats.damage - TOWER_DEFINITIONS.watchtower.damage * (1 + bonus)) < 1e-8,
+        );
         const preview = getTowerUpgradePreview(a);
         g.upgradeTower(0, a.id);
         const actual = g.getState().towers[0].stats;
@@ -284,8 +289,10 @@ test('paid damage composes with seat cards and local items without consuming car
         g.equipItem(0, stored.id, first.id);
         const [a, b] = g.getState().towers;
         assert.equal(a.level, 2);
-        assert.ok(Math.abs(a.stats.damage - 14.4) < 1e-8);
-        assert.equal(b.stats.damage, 8);
+        assert.ok(
+          Math.abs(a.stats.damage - TOWER_DEFINITIONS.watchtower.damage * 1.5 * 1.2) < 1e-8,
+        );
+        assert.equal(b.stats.damage, TOWER_DEFINITIONS.watchtower.damage);
         const gold = g.goldFor(0);
         g.sellTower(0, a.id);
         assert.equal(g.goldFor(0), gold + 30);

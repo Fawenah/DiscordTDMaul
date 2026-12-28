@@ -23,6 +23,9 @@ export type StateMessage =
 
 // Only known schema fields are copied. There are no arbitrary paths or dynamic setters.
 const rootKeys = [
+  'mode',
+  'seatLives',
+  'winnerSeatIds',
   'protocolVersion',
   'revision',
   'roomId',

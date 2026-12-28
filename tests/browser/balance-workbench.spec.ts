@@ -24,7 +24,7 @@ test('local balance workflow loads boss, upgrades, pauses, runs at 4x, resets an
     await expect(page.locator('#inspection')).toContainText('level 1');
     await page.getByRole('button', { name: /Upgrade to level 2/ }).click();
     await expect(page.locator('#inspection')).toContainText('level 2');
-    await expect(page.locator('#inspection')).toContainText('Damage 9.6');
+    await expect(page.locator('#inspection')).toContainText('Damage 8.4');
     const tick = await page.locator('#status').getAttribute('data-tick');
     await page.waitForTimeout(200);
     await expect(page.locator('#status')).toHaveAttribute('data-tick', tick!);

@@ -33,6 +33,8 @@ Selected player count scales ordinary populations and mixed-species counts linea
 
 Resume, pause, or use 1x/2x/4x simulation speed. Pausing discards elapsed wall time and retains the same combat/intermission tick. Ten-second intermissions refer to simulated time. Control any active test seat, build with tower buttons and grid clicks, inspect/upgrade/sell an individual tower, choose real reward offers, or equip stored items through a tower click.
 
+The reward area also provides the normal three rerolls per seat per run, shared by ordinary and boss offers. Rerolls keep deadlines and boss evolution guarantees. Reset preset restores the fresh budget along with the rest of the test setup.
+
 Reset preset discards your changes and recreates the loaded setup and seed. It does not preserve a custom build or replay earlier inputs. This allows repeatable comparisons from the same initial conditions while keeping the first workbench small.
 
 ## Read and export results

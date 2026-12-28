@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Client } from '@colyseus/sdk';
 import {
+  TOWER_DEFINITIONS,
   PROTOCOL_VERSION,
   SnapshotReceiver,
   type StateMessage,
@@ -123,7 +124,7 @@ test('real socket state patches carry individual levels, statistics and spending
     await command({ type: 'upgradeTower', towerId: state!.towers[0].id });
     await until(() => state!.towers[0].level === 2);
     assert.equal(state!.towers[0].upgradeGold, 20);
-    assert.equal(state!.towers[0].stats.damage, 9.6);
+    assert.equal(state!.towers[0].stats.damage, TOWER_DEFINITIONS.watchtower.damage * 1.2);
     assert.equal(state!.seats[0].gold, 160);
   } finally {
     await room.leave();

@@ -110,3 +110,19 @@ Next: use repeated seeded runs to tune costs, level benefits and the fifteen-wav
 ## Selected-player difficulty - 2026-12-27
 
 Implemented ordinary wave/species count scaling by the chosen player count; bosses stay singular with proportional health. Difficulty freezes at match start, ignores current controllers/empty seats, and persists through rematch. The workbench uses the same rule. Next: use seeded configurations to tune the resulting multiplayer economy, encounter duration and boss strength; this change establishes the requested scaling rather than proving balance.
+
+## Competitive survival and readable lane camera - 2026-12-27
+
+Implemented separate competitive mode and Five Quiet Valleys (five6x15 build zones, owned spawn/goal per lane, nine wall columns between lanes). Mode selection, individual lives, elimination/last-survivor outcome, solo survival, endless stronger cycles beyond15 and lane standings are runnable. Team scaling remains distinct. See competitive-mode.md for roster, pause, rewards and limits. Camera now uses near-grid alignment (about7degrees yaw) rather than45degrees; elevated3D framing/zoom/reset remain. Final build and focused browser verification resumed successfully after the earlier usage interruption. Next: tune and playtest both modes; deployment/editor/Discord remain separate milestones.
+
+## First difficulty tuning pass - 2026-12-28
+
+Implemented lower Watchtower/Lobber base damage, smaller damage/attack-speed cards, steeper post-boss health progression and stronger bosses. Fixed competitive repeated-act health dropping after wave15; subsequent cycles now start at least40% above the preceding final ordinary template until capped. Normal80gold openings remain clearable in both modes. Added a fast isolated-wave sampler with saved before/after evidence and limitations. See balance-tuning.md. Next: test evolved/player-built mazes in the interactive workbench and gather full-run feedback before further economy, ability or paid-level adjustments.
+
+## Boss evolution guarantee and reward rerolls - 2026-12-28
+
+Implemented three free rerolls per seat per run, shared by ordinary and boss rewards, with remaining-count UI and workbench support. Deadlines/wave timers stay fixed and seat takeover preserves the budget; rematch resets three. Boss offers guarantee an eligible evolution initially, on reroll and when building unlocks one during a pending item-only offer. Protocol15 carries the action and remaining budget. Focused rules/permission/stream/UI checks pass; details in run-progression.md. No content/timing/economy expansion in this increment.
+
+2026-12-28 lane layout update: Five Quiet Valleys now has five7x15 build areas on a73x19 board, with spawn/goal on each center column. Nine-column wall separators and mode rules remain. Geometry/permissions/opening and outer-lane click checks pass. Current layout is documented in competitive-mode.md.
+
+2026-12-28 opening correction from playtest feedback: eased waves2-5, especially armoredwave4 (24baseHP,0.7sspawns) and firstboss250HP. Laterwaves retain hardercurve. A normal-income190gold defense clearswave4 without leaks/cards in bothmodes. Continue tuning against player feedback; see balance-tuning.md.

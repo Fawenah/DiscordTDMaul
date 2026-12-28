@@ -13,12 +13,13 @@ import {
 test('shipped maps validate and preserve serial upstream/downstream coverage', () => {
   assert.deepEqual(
     getMapSummaries().map((map) => map.id),
-    ['starter-glade', 'starter-glade-thin', 'fork-in-the-road'],
+    ['starter-glade', 'starter-glade-thin', 'fork-in-the-road', 'five-lanes'],
   );
   for (const summary of getMapSummaries()) {
     const map = getMap(summary.id);
     assert.deepEqual(validateMap(map), map);
     assert.deepEqual(summary, {
+      mode: map.mode ?? 'team',
       id: map.id,
       name: map.name,
       width: map.width,
@@ -28,6 +29,7 @@ test('shipped maps validate and preserve serial upstream/downstream coverage', (
     const route = findRoute(map);
     assert.deepEqual(route[0], map.spawns[0].tile);
     assert.deepEqual(route.at(-1), map.goals[0].tile);
+    if (summary.mode === 'competitive') continue;
     const upstream = route.findIndex(([x, y]) => zoneAt(map, x, y) === 1);
     const downstream = route.findIndex(([x, y]) => zoneAt(map, x, y) === 0);
     assert.ok(upstream >= 0 && downstream > upstream, map.id);

@@ -17,9 +17,11 @@ import {
   ITEM_DEFINITIONS,
   VARIANT_DEFINITIONS,
   INTERMISSION_TICKS,
+  REWARD_REROLLS_PER_RUN,
   RARITY_DEFINITIONS,
   type CardRarity,
   type GroundEffect,
+  type SeatLife,
   type CardId,
   type ItemId,
   type VariantId,
@@ -99,6 +101,53 @@ interface LiveEnemy extends Omit<Enemy, 'speedMultiplier' | 'slowSourceId'> {
 export class GameSimulation {
   readonly map: GameMap;
   private count: number;
+  private seatLives: SeatLife[] = [];
+  private initialRoster: number[] = [];
+  private winnerSeatIds: number[] = [];
+  private laneRemaining = new Map<number, number>();
+  private get competitive() {
+    return this.map.mode === 'competitive';
+  }
+  isSeatActive(seatId: number): boolean {
+    return (
+      !this.competitive || this.phase === 'lobby' || this.seatLives[seatId]?.status === 'alive'
+    );
+  }
+  private laneSeat(goalId: string): number | undefined {
+    return this.map.lanes?.find((lane) => lane.goalId === goalId)?.seatId;
+  }
+  private canAffect(seatId: number, enemy: Pick<LiveEnemy, 'goalId'>) {
+    return (
+      !this.competitive || (this.isSeatActive(seatId) && this.laneSeat(enemy.goalId) === seatId)
+    );
+  }
+  private definition(number = this.wave): WaveDefinition {
+    if (!this.competitive || number <= this.waves.length)
+      return this.waves[Math.min(this.waves.length - 1, Math.max(0, number - 1))];
+    const tail = Math.min(5, this.waves.length);
+    const offset = number - this.waves.length - 1;
+    const source = this.waves[this.waves.length - tail + (offset % tail)];
+    // A repeated act must not reset monster health after its boss wave.
+    const cycleGrowth = Math.max(
+      1.25,
+      (this.waves.at(-1)!.health / this.waves[this.waves.length - tail].health) * 1.4,
+    );
+    const factor = Math.min(1000000, cycleGrowth ** (Math.floor(offset / tail) + 1));
+    return {
+      ...source,
+      health: Math.min(1000000, source.health * factor),
+      boss:
+        number % 5 === 0
+          ? {
+              ...(source.boss ?? DEFAULT_WAVES[14].boss!),
+              health: Math.min(
+                1000000,
+                (source.boss?.health ?? DEFAULT_WAVES[14].boss!.health) * factor,
+              ),
+            }
+          : undefined,
+    };
+  }
   private options: Required<SimulationOptions>;
   private waves: WaveDefinition[] = [];
   private towers: BuiltTower[] = [];
@@ -138,7 +187,7 @@ export class GameSimulation {
       startingLives: STARTING_LIVES,
       startingGold: STARTING_GOLD,
       waves: structuredClone(DEFAULT_WAVES),
-      towerDamage: 8,
+      towerDamage: TOWER_DEFINITIONS.watchtower.damage,
       towerRange: TOWER_RANGE,
       towerInterval: 0.65,
       towerHealth: TOWER_HEALTH,
@@ -238,7 +287,9 @@ export class GameSimulation {
     return this.balance?.report() ?? null;
   }
   private initialize() {
-    this.waves = this.options.waves.map((wave) => scaleWave(wave, this.count));
+    this.waves = this.options.waves.map((wave) =>
+      scaleWave(wave, this.competitive ? 1 : this.count),
+    );
     this.balance = this.options.collectBalanceDiagnostics ? new BalanceRecorder() : null;
     this.towers = [];
     this.groundEffects = [];
@@ -254,6 +305,19 @@ export class GameSimulation {
     this.tick = 0;
     this.currentPhase = 'lobby';
     this.lives = this.options.startingLives;
+    this.initialRoster = [];
+    this.winnerSeatIds = [];
+    this.laneRemaining.clear();
+    this.seatLives = this.competitive
+      ? Array.from({ length: this.count }, (_, seatId) => ({
+          seatId,
+          lives: this.options.startingLives,
+          maxLives: this.options.startingLives,
+          status: 'waiting' as const,
+          eliminatedWave: null,
+          eliminatedTick: null,
+        }))
+      : [];
     this.wave = 0;
     this.remaining = 0;
     this.spawnClock = 0;
@@ -268,6 +332,7 @@ export class GameSimulation {
       seatId,
       cards: {},
       builtTypes: [],
+      rerollsRemaining: REWARD_REROLLS_PER_RUN,
       paths: {},
       offer: null,
       storage: [],
@@ -282,11 +347,32 @@ export class GameSimulation {
     if (this.towers.some((t) => t.seatId >= count))
       return this.fail('SEAT_IN_USE', 'Clear the upstream defenses first.');
     this.count = count;
-    this.waves = this.options.waves.map((wave) => scaleWave(wave, count));
+    this.waves = this.options.waves.map((wave) => scaleWave(wave, this.competitive ? 1 : count));
+    if (this.competitive)
+      this.seatLives = Array.from({ length: count }, (_, seatId) => ({
+        seatId,
+        lives: this.options.startingLives,
+        maxLives: this.options.startingLives,
+        status: 'waiting' as const,
+        eliminatedWave: null,
+        eliminatedTick: null,
+      }));
     return this.ok('Room capacity updated.');
   }
-  startMatch(): Outcome {
+  startMatch(participatingSeatIds?: number[]): Outcome {
     if (this.phase !== 'lobby') return this.fail('INVALID_PHASE', 'The match has already started.');
+    if (this.competitive) {
+      const roster = participatingSeatIds ?? Array.from({ length: this.count }, (_, i) => i);
+      if (
+        !roster.length ||
+        new Set(roster).size !== roster.length ||
+        roster.some((id) => !Number.isInteger(id) || id < 0 || id >= this.count)
+      )
+        return this.fail('INVALID_ROSTER', 'Choose at least one valid participating seat.');
+      this.initialRoster = [...roster];
+      for (const seat of this.seatLives)
+        seat.status = roster.includes(seat.seatId) ? 'alive' : 'inactive';
+    }
     this.currentPhase = 'betweenWaves';
     return this.ok('Defend the village. Start wave 1 when ready.');
   }
@@ -303,9 +389,15 @@ export class GameSimulation {
   }
   private beginWave() {
     this.wave++;
-    const definition = this.waves[this.wave - 1];
+    const definition = this.definition();
     this.schedule = waveSchedule(definition);
     this.remaining = definition.count + (definition.boss ? 1 : 0);
+    if (this.competitive) {
+      this.laneRemaining = new Map(
+        this.seatLives.filter((s) => s.status === 'alive').map((s) => [s.seatId, this.remaining]),
+      );
+      this.remaining *= this.laneRemaining.size;
+    }
     this.spawnClock = 0;
     this.currentPhase = 'wave';
     this.balance?.begin(this.wave, this.count);
@@ -319,6 +411,8 @@ export class GameSimulation {
     return this.ok('A new match is ready. Seats are unchanged.');
   }
   placeTower(seatId: number, x: number, y: number, towerType: TowerType = 'watchtower'): Outcome {
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     if (!isTowerType(towerType)) return this.fail('INVALID_TOWER_TYPE', 'Unknown tower type.');
     if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
       return this.fail('MATCH_FINISHED', 'Start a rematch before building.');
@@ -350,9 +444,12 @@ export class GameSimulation {
     built.health = this.baseStats(built).maxHealth;
     this.balance?.register(built.id, built.seatId, built.type);
     this.navigation.clear();
+    this.refreshOffer(this.progression[seatId]);
     return this.ok('Tower placed.');
   }
   upgradeTower(seatId: number, id: string): Outcome {
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
       return this.fail('MATCH_FINISHED', 'Start a rematch before upgrading.');
     if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
@@ -376,6 +473,8 @@ export class GameSimulation {
     return this.ok(`Tower upgraded to level ${tower.level} for ${cost} gold.`);
   }
   sellTower(seatId: number, id: string): Outcome {
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
       return this.fail('MATCH_FINISHED', 'Start a rematch before selling.');
     const index = this.towers.findIndex((t) => t.id === id);
@@ -550,11 +649,13 @@ export class GameSimulation {
     );
     return stats;
   }
-  private slow(enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks' | 'species'>) {
+  private slow(
+    enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks' | 'species' | 'goalId'>,
+  ) {
     let strength = 0,
       slowSourceId: string | null = null;
     for (const tower of this.towers) {
-      if (tower.type !== 'dew-bell') continue;
+      if (tower.type !== 'dew-bell' || !this.canAffect(tower.seatId, enemy)) continue;
       const stats = this.baseStats(tower);
       if (
         Math.hypot(enemy.x - tower.x, enemy.y - tower.y) <= stats.range &&
@@ -579,6 +680,8 @@ export class GameSimulation {
   }
 
   equipItem(seatId: number, instanceId: string, towerId: string): Outcome {
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
       return this.fail('MATCH_FINISHED', 'Start a rematch before equipping items.');
     const seat = this.progression[seatId];
@@ -729,74 +832,107 @@ export class GameSimulation {
     const offer = seat.offer;
     if (!offer) return;
     const retained = offer.choices.filter((choice) => this.choiceEligible(seat, choice));
-    if (retained.length === offer.choices.length) return;
-    const random = this.randomFor(seat.seatId, offer.wave, 0x71a4);
+    const boss = offer.kind === 'boss';
+    const available = this.rewardPool(seat, boss);
+    const missingVariant =
+      boss &&
+      !retained.some((choice) => choice.kind === 'variant') &&
+      available.some((choice) => choice.kind === 'variant');
+    if (retained.length === offer.choices.length && !missingVariant) return;
+    const random = this.randomFor(seat.seatId, offer.wave, 0x71a4 ^ this.rewardSalt(seat));
     const pool = this.shuffle(
-      this.rewardPool(seat, offer.kind === 'boss').filter(
-        (choice) => !retained.some((old) => this.sameEffect(old, choice)),
-      ),
+      available.filter((choice) => !retained.some((old) => this.sameEffect(old, choice))),
       random,
     );
-    if (offer.kind === 'boss' && !retained.some((choice) => choice.kind === 'item')) {
-      const item = pool.findIndex((choice) => choice.kind === 'item');
-      if (item >= 0 && retained.length < 3) retained.push(pool.splice(item, 1)[0]);
-    }
-    if (offer.kind === 'boss' && !retained.some((choice) => choice.kind === 'variant')) {
-      const variant = pool.findIndex((choice) => choice.kind === 'variant');
-      if (variant >= 0 && retained.length < 3) retained.push(pool.splice(variant, 1)[0]);
+    // Adding a newly eligible evolution must also repair a full three-item draft.
+    if (missingVariant && retained.length === 3) retained.pop();
+    for (const kind of boss ? (['item', 'variant'] as const) : []) {
+      if (retained.some((choice) => choice.kind === kind)) continue;
+      const index = pool.findIndex((choice) => choice.kind === kind);
+      if (index >= 0 && retained.length < 3) retained.push(pool.splice(index, 1)[0]);
     }
     offer.choices = [
       ...retained,
       ...pool.slice(0, 3 - retained.length).map((choice) => this.withRarity(choice, random)),
     ];
   }
+  private rewardSalt(seat: SeatProgression) {
+    return Math.imul(REWARD_REROLLS_PER_RUN - seat.rerollsRemaining, 0x9e3779b9);
+  }
+  private buildRewardChoices(seat: SeatProgression, wave: number, boss: boolean) {
+    const salt = this.rewardSalt(seat);
+    const random = this.randomFor(seat.seatId, wave, salt);
+    const pool = this.shuffle(this.rewardPool(seat, boss), random);
+    let choices: RewardChoice[];
+    if (boss) {
+      const item = pool.find((choice) => choice.kind === 'item')!;
+      const variant = pool.find((choice) => choice.kind === 'variant');
+      const required = variant ? [item, variant] : [item];
+      choices = [
+        ...required,
+        ...pool
+          .filter((choice) => !required.some((old) => old.id === choice.id))
+          .slice(0, 3 - required.length),
+      ];
+    } else {
+      const generic = pool.find(
+        (choice) => choice.kind === 'card' && CARD_DEFINITIONS[choice.cardId].scope === 'all',
+      )!;
+      choices = [generic, ...pool.filter((choice) => choice !== generic).slice(0, 2)];
+    }
+    // Independent, very rare per-draft roll; never produces other legendary cards.
+    if (
+      !boss &&
+      this.cardEligible(seat, 'bounty-purse-legendary') &&
+      this.randomFor(seat.seatId, wave, 0x1e6e9d ^ salt)() < 0.001
+    )
+      choices[choices.length - 1] = {
+        id: 'bounty-purse-legendary',
+        kind: 'card',
+        cardId: 'bounty-purse-legendary',
+      };
+    return this.shuffle(
+      choices.map((choice) => this.withRarity(choice, random)),
+      random,
+    );
+  }
   private dealRewards() {
     for (const seat of this.progression.slice(0, this.count)) {
-      const boss = Boolean(this.waves[this.wave - 1].boss);
-      const random = this.randomFor(seat.seatId, this.wave);
-      const pool = this.shuffle(this.rewardPool(seat, boss), random);
-      let choices: RewardChoice[];
-      if (boss) {
-        const item = pool.find((choice) => choice.kind === 'item')!;
-        const variant = pool.find((choice) => choice.kind === 'variant');
-        const required = variant ? [item, variant] : [item];
-        choices = [
-          ...required,
-          ...pool
-            .filter((choice) => !required.some((old) => old.id === choice.id))
-            .slice(0, 3 - required.length),
-        ];
-      } else {
-        const generic = pool.find(
-          (choice) => choice.kind === 'card' && CARD_DEFINITIONS[choice.cardId].scope === 'all',
-        )!;
-        choices = [generic, ...pool.filter((choice) => choice !== generic).slice(0, 2)];
-      }
-      // Independent, very rare per-draft roll; never produces other legendary cards.
-      if (
-        !boss &&
-        this.cardEligible(seat, 'bounty-purse-legendary') &&
-        this.randomFor(seat.seatId, this.wave, 0x1e6e9d)() < 0.001
-      )
-        choices[choices.length - 1] = {
-          id: 'bounty-purse-legendary',
-          kind: 'card',
-          cardId: 'bounty-purse-legendary',
-        };
+      if (!this.isSeatActive(seat.seatId)) continue;
+      const boss = Boolean(this.definition().boss);
       seat.offer = {
         id: `offer-${this.matchId}-${this.wave}-${seat.seatId}`,
         wave: this.wave,
         expiresAfterWave: this.wave + 1,
         kind: boss ? 'boss' : 'cards',
-        choices: this.shuffle(
-          choices.map((choice) => this.withRarity(choice, random)),
-          random,
-        ),
+        choices: this.buildRewardChoices(seat, this.wave, boss),
       };
     }
   }
+  rerollReward(seatId: number, offerId: string): Outcome {
+    if ((this.phase !== 'betweenWaves' && this.phase !== 'wave') || this.simulationError)
+      return this.fail('INVALID_PHASE', 'Rewards can be rerolled until the following wave ends.');
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
+    const seat = this.progression[seatId];
+    const offer = seat.offer;
+    if (!offer || offer.id !== offerId || this.wave > offer.expiresAfterWave)
+      return this.fail('STALE_OFFER', 'That reward offer has expired or was already chosen.');
+    if (seat.rerollsRemaining <= 0)
+      return this.fail('NO_REROLLS', 'This seat has used all three rerolls for this run.');
+    seat.rerollsRemaining--;
+    seat.offer = {
+      ...offer,
+      id: `offer-${this.matchId}-${offer.wave}-${seatId}-reroll-${REWARD_REROLLS_PER_RUN - seat.rerollsRemaining}`,
+      choices: this.buildRewardChoices(seat, offer.wave, offer.kind === 'boss'),
+    };
+    return this.ok('Reward choices rerolled.');
+  }
   private resolveRewards(force = false) {
     for (const seat of this.progression.slice(0, this.count)) {
+      if (!this.isSeatActive(seat.seatId)) continue;
       this.refreshOffer(seat);
       const offer = seat.offer;
       if (!offer || (!force && this.wave < offer.expiresAfterWave)) continue;
@@ -822,6 +958,8 @@ export class GameSimulation {
       this.simulationError
     )
       return this.fail('INVALID_PHASE', 'Rewards can be chosen until the following wave ends.');
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     const seat = this.progression[seatId];
     if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count || !seat)
       return this.fail('INVALID_SEAT', 'That seat is not active.');
@@ -838,8 +976,13 @@ export class GameSimulation {
       if (!this.cardEligible(seat, choice.cardId))
         return this.fail('INVALID_CHOICE', 'That card is no longer eligible.');
       seat.cards[choice.cardId] = (seat.cards[choice.cardId] ?? 0) + 1;
-      if (this.currentPhase !== 'defeat')
-        this.lives += CARD_DEFINITIONS[choice.cardId].bonuses.lives ?? 0;
+      if (this.currentPhase !== 'defeat') {
+        const extra = CARD_DEFINITIONS[choice.cardId].bonuses.lives ?? 0;
+        if (this.competitive) {
+          this.seatLives[seatId].lives += extra;
+          this.seatLives[seatId].maxLives += extra;
+        } else this.lives += extra;
+      }
       this.gold[seatId] += CARD_DEFINITIONS[choice.cardId].bonuses.instantGold ?? 0;
       name = CARD_DEFINITIONS[choice.cardId].name;
     } else if (choice.kind === 'variant') {
@@ -882,7 +1025,7 @@ export class GameSimulation {
     towerId: string,
     direct = false,
   ) {
-    if (enemy.health <= 0 || amount <= 0) return;
+    if (enemy.health <= 0 || amount <= 0 || !this.canAffect(seatId, enemy)) return;
     const effective = Math.min(
       enemy.health,
       amount * (direct ? 1 - ENEMY_DEFINITIONS[enemy.species].armorPercent : 1),
@@ -926,13 +1069,15 @@ export class GameSimulation {
       let fire: { dps: number; seatId: number; towerId: string } | null = null;
       for (const patch of this.groundEffects)
         if (
+          this.canAffect(patch.seatId, enemy) &&
           Math.hypot(enemy.x - patch.x, enemy.y - patch.y) <= patch.radius &&
           (!fire || fire.dps < 5 * patch.power)
         )
           fire = { dps: 5 * patch.power, seatId: patch.seatId, towerId: patch.towerId };
       let bell: { dps: number; seatId: number; towerId: string } | null = null;
       for (const tower of this.towers) {
-        if (tower.type !== 'dew-bell' || !tower.variant) continue;
+        if (tower.type !== 'dew-bell' || !tower.variant || !this.canAffect(tower.seatId, enemy))
+          continue;
         if (Math.hypot(enemy.x - tower.x, enemy.y - tower.y) > this.baseStats(tower).range)
           continue;
         const power = this.baseStats(tower).abilityPower;
@@ -966,45 +1111,56 @@ export class GameSimulation {
     if (this.phase !== 'wave') return false;
     this.tick++;
     this.balance?.tick();
-    const wave = this.waves[this.wave - 1];
+    const wave = this.definition();
     this.spawnClock -= SIMULATION_STEP;
     while (this.remaining > 0 && this.spawnClock <= 1e-9) {
-      // Share the player-scaled population across entrances; entrances add no multiplier.
-      const spawn = this.map.spawns[this.spawnCursor++ % this.map.spawns.length];
-      const [x, y] = spawn.tile;
-      const boss = this.remaining === 1 ? wave.boss : undefined;
-      const species = boss
-        ? (boss.species ?? 'leafling')
-        : this.schedule[wave.count + (wave.boss ? 1 : 0) - this.remaining];
-      const profile = ENEMY_DEFINITIONS[species];
-      const maxHealth = (boss?.health ?? wave.health) * profile.healthMultiplier;
-      this.enemies.push({
-        species,
-        goalId: spawn.goalId,
-        kind: boss ? 'boss' : 'walker',
-        id: `enemy-${this.matchId}-${++this.entityId}`,
-        x,
-        y,
-        fromX: x,
-        fromY: y,
-        toX: null,
-        toY: null,
-        health: maxHealth,
-        maxHealth,
-        state: 'walking',
-        targetTowerId: null,
-        speed: (boss?.speed ?? wave.speed) * profile.speedMultiplier,
-        bounty: boss?.bounty ?? wave.bounty ?? DEFAULT_KILL_BOUNTY,
-        leakDamage: boss?.leakDamage ?? 1,
-        progress: 0,
-        attackCooldown: 0,
-        burnTicks: 0,
-        freezeTicks: 0,
-        chillTicks: 0,
-        burnSource: null,
-        freezeImmuneTicks: 0,
-      });
-      this.remaining--;
+      const lanes = this.competitive
+        ? [...this.laneRemaining].filter(([, n]) => n > 0).map(([id]) => id)
+        : [null];
+      for (const seatId of lanes) {
+        const spawn =
+          seatId === null
+            ? this.map.spawns[this.spawnCursor++ % this.map.spawns.length]
+            : this.map.spawns.find(
+                (s) => s.id === this.map.lanes!.find((l) => l.seatId === seatId)!.spawnId,
+              )!;
+        const pending = seatId === null ? this.remaining : this.laneRemaining.get(seatId)!;
+        const [x, y] = spawn.tile;
+        const boss = pending === 1 ? wave.boss : undefined;
+        const species = boss
+          ? (boss.species ?? 'leafling')
+          : this.schedule[wave.count + (wave.boss ? 1 : 0) - pending];
+        const profile = ENEMY_DEFINITIONS[species];
+        const maxHealth = (boss?.health ?? wave.health) * profile.healthMultiplier;
+        this.enemies.push({
+          species,
+          goalId: spawn.goalId,
+          kind: boss ? 'boss' : 'walker',
+          id: `enemy-${this.matchId}-${++this.entityId}`,
+          x,
+          y,
+          fromX: x,
+          fromY: y,
+          toX: null,
+          toY: null,
+          health: maxHealth,
+          maxHealth,
+          state: 'walking',
+          targetTowerId: null,
+          speed: (boss?.speed ?? wave.speed) * profile.speedMultiplier,
+          bounty: boss?.bounty ?? wave.bounty ?? DEFAULT_KILL_BOUNTY,
+          leakDamage: boss?.leakDamage ?? 1,
+          progress: 0,
+          attackCooldown: 0,
+          burnTicks: 0,
+          freezeTicks: 0,
+          chillTicks: 0,
+          burnSource: null,
+          freezeImmuneTicks: 0,
+        });
+        this.remaining--;
+        if (seatId !== null) this.laneRemaining.set(seatId, pending - 1);
+      }
       this.spawnClock += wave.spawnInterval;
     }
     // Recovery happens before new damage; dead creatures are never resurrected.
@@ -1020,6 +1176,7 @@ export class GameSimulation {
     this.stepAbilities();
     // Resolve tower fire before movement. Killed enemies cannot leak or breach.
     for (const tower of this.towers) {
+      if (!this.isSeatActive(tower.seatId)) continue;
       const stats = this.stats(tower);
       if (!stats.attackInterval) continue;
       // Fractional readiness preserves partial progress when an aura changes.
@@ -1036,7 +1193,7 @@ export class GameSimulation {
       let target: LiveEnemy | undefined,
         best = stats.range ** 2 + 1e-9;
       for (const enemy of this.enemies) {
-        if (enemy.health <= 0) continue;
+        if (enemy.health <= 0 || !this.canAffect(tower.seatId, enemy)) continue;
         const distance = (enemy.x - tower.x) ** 2 + (enemy.y - tower.y) ** 2;
         if (distance < best || (distance === best && target && enemy.id < target.id)) {
           best = distance;
@@ -1058,6 +1215,7 @@ export class GameSimulation {
             .filter(
               (enemy) =>
                 enemy.health > 0 &&
+                this.canAffect(tower.seatId, enemy) &&
                 Math.hypot(enemy.x - target!.x, enemy.y - target!.y) <= stats.splashRadius,
             )
             .sort((a, b) =>
@@ -1108,6 +1266,7 @@ export class GameSimulation {
     this.enemies = this.enemies.filter((e) => e.health > 0);
     const survivors: LiveEnemy[] = [];
     for (const enemy of this.enemies) {
+      if (this.competitive && !this.isSeatActive(this.laneSeat(enemy.goalId)!)) continue;
       const goal = this.map.goals.find((goal) => goal.id === enemy.goalId)!.tile;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - SIMULATION_STEP);
       let movement = enemy.speed * this.slow(enemy).speedMultiplier * SIMULATION_STEP;
@@ -1170,11 +1329,22 @@ export class GameSimulation {
         }
       }
       if (enemy.fromX === goal[0] && enemy.fromY === goal[1] && enemy.toX === null) {
-        this.balance?.leak(Math.min(this.lives, enemy.leakDamage));
-        this.lives -= enemy.leakDamage;
+        const life = this.competitive ? this.seatLives[this.laneSeat(enemy.goalId)!] : null;
+        this.balance?.leak(Math.min(life?.lives ?? this.lives, enemy.leakDamage));
+        if (life) {
+          life.lives = Math.max(0, life.lives - enemy.leakDamage);
+          if (life.lives === 0) {
+            life.status = 'eliminated';
+            life.eliminatedWave = this.wave;
+            life.eliminatedTick = this.tick;
+            this.progression[life.seatId].offer = null;
+            this.remaining -= this.laneRemaining.get(life.seatId) ?? 0;
+            this.laneRemaining.delete(life.seatId);
+          }
+        } else this.lives -= enemy.leakDamage;
         this.leaks++;
         this.event('leak', enemy.x, enemy.y);
-        if (this.lives <= 0) {
+        if (!this.competitive && this.lives <= 0) {
           this.lives = 0;
           this.currentPhase = 'defeat';
           break;
@@ -1182,6 +1352,22 @@ export class GameSimulation {
       } else survivors.push(enemy);
     }
     this.enemies = survivors;
+    if (this.competitive) {
+      this.enemies = this.enemies.filter(
+        (e) => this.seatLives[this.laneSeat(e.goalId)!].status === 'alive',
+      );
+      this.groundEffects = this.groundEffects.filter((e) => this.isSeatActive(e.seatId));
+      const alive = this.seatLives.filter((s) => s.status === 'alive');
+      if (!alive.length || (this.initialRoster.length >= 2 && alive.length === 1)) {
+        this.winnerSeatIds = alive.map((s) => s.seatId);
+        this.currentPhase = alive.length ? 'victory' : 'defeat';
+        this.enemies = [];
+        this.groundEffects = [];
+        this.remaining = 0;
+        for (const seat of this.progression) seat.offer = null;
+        return true;
+      }
+    }
     if (this.currentPhase === 'defeat') {
       this.resolveRewards(true);
       this.enemies = [];
@@ -1195,12 +1381,14 @@ export class GameSimulation {
       this.groundEffects = [];
       this.burst.clear();
       for (let seat = 0; seat < this.count; seat++) {
+        if (!this.isSeatActive(seat)) continue;
         const bonus = wave.reward + this.income(seat, 'waveGold');
         this.gold[seat] += bonus;
         this.balance?.bonus(seat, bonus);
       }
       this.balance?.complete();
-      this.currentPhase = this.wave === this.waves.length ? 'victory' : 'betweenWaves';
+      this.currentPhase =
+        !this.competitive && this.wave === this.waves.length ? 'victory' : 'betweenWaves';
       if (this.currentPhase === 'betweenWaves') {
         this.intermissionTicks = INTERMISSION_TICKS;
         this.dealRewards();
@@ -1210,6 +1398,9 @@ export class GameSimulation {
   }
   getState(): GameplayState {
     return structuredClone({
+      mode: this.competitive ? 'competitive' : 'team',
+      seatLives: this.seatLives,
+      winnerSeatIds: this.winnerSeatIds,
       groundEffects: this.groundEffects.map(({ towerId, power, ...effect }) => effect),
       matchId: this.matchId,
       tick: this.tick,
@@ -1245,16 +1436,11 @@ export class GameSimulation {
           0,
         ),
       wave: this.wave,
-      totalWaves: this.waves.length,
+      totalWaves: this.competitive ? 0 : this.waves.length,
       waveInfo: waveInfo(
-        this.waves[
-          Math.min(
-            this.waves.length - 1,
-            this.phase === 'lobby' || this.phase === 'betweenWaves'
-              ? this.wave
-              : Math.max(0, this.wave - 1),
-          )
-        ],
+        this.definition(
+          this.phase === 'lobby' || this.phase === 'betweenWaves' ? this.wave + 1 : this.wave,
+        ),
         this.phase === 'lobby' || this.phase === 'betweenWaves' ? this.wave + 1 : this.wave,
       ),
       remainingToSpawn: this.remaining,

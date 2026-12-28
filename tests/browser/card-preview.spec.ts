@@ -24,7 +24,7 @@ test('card footer shows effective tower changes and refreshes when a tower is so
     const preview = page.locator('.reward-tower-preview').first();
     await expect(preview).toContainText('Watchtower');
     await expect(preview).toContainText('→');
-    await expect(preview).toContainText('Tower values before items & nearby auras');
+    await expect(preview).toContainText('Level 1 values before items & nearby auras');
     const genericCard = choices.filter({ has: page.locator('.reward-tower-preview') }).first();
     expect(
       await genericCard.evaluate((node) =>

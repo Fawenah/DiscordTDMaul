@@ -30,6 +30,7 @@
     "load:six": "tsx scripts/load-six-player.ts",
     "stress:browser": "tsx scripts/stress-browser.ts",
     "workbench": "tsx scripts/balance-workbench.ts",
+    "balance:sample": "tsx scripts/sample-balance.ts",
     "format:check": "prettier --check apps packages maps scripts tests tools tsconfig.json playwright.config.ts package.json"
   },
   "dependencies": {
