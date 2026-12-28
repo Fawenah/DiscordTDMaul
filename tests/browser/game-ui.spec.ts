@@ -49,7 +49,7 @@ test('viewport HUD keeps the board and dock usable, with accessible menus and se
     await expect(owner.locator('#seats')).toBeHidden();
     await expect(owner.locator('#item-storage')).toBeVisible();
 
-    for (const menu of ['camp', 'paths', 'upgrades', 'guide', 'grid'] as const) {
+    for (const menu of ['camp', 'paths', 'upgrades', 'guide', 'sound', 'grid'] as const) {
       await owner.locator(`#open-${menu}`).click();
       await expect(owner.locator(`#${menu}-dialog`)).toBeVisible();
       if (menu === 'paths') {

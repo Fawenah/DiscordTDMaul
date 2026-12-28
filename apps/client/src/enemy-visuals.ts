@@ -63,7 +63,19 @@ export class EnemyModels {
       part(this.sphere, 'eye', [x, 0.51, 0.235], [0.04, 0.045, 0.035]);
     }
 
-    if (species === 'leafling' || runner) {
+    if (species === 'leafling') {
+      // A soft seed-pod hood, overlapping leaf ears and tiny root feet: an
+      // original woodland creature with a warm face visible from above.
+      part(this.sphere, 'leaf', [0, 0.63, -0.07], [0.27, 0.2, 0.25]);
+      for (const side of [-1, 1]) {
+        part(this.sphere, 'leaf', [side * 0.19, 0.81, -0.06], [0.09, 0.22, 0.055], -side * 0.55);
+        part(this.sphere, 'bark', [side * 0.13, 0.16, 0.045], [0.085, 0.075, 0.13]);
+        part(this.sphere, 'bud', [side * 0.22, 0.4, 0.04], [0.065, 0.11, 0.065], side * 0.3);
+      }
+      part(this.stem, 'bark', [0, 0.82, -0.1], [0.025, 0.2, 0.025], -0.18);
+    }
+
+    if (runner) {
       for (const side of [-1, 1]) {
         const ear = part(
           this.cone,

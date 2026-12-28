@@ -1,0 +1,94 @@
+{
+  "recordedAt": "2026-12-28T01:15:19.057Z",
+  "runtime": {
+    "node": "v24.18.0",
+    "platform": "win32",
+    "architecture": "x64",
+    "browser": "159.0.8154.113",
+    "channel": "chrome",
+    "launchArguments": [
+      "--enable-webgl"
+    ]
+  },
+  "scenario": {
+    "map": "fork-in-the-road",
+    "towers": 48,
+    "species": 5,
+    "updateHz": 10,
+    "warmupSeconds": 3,
+    "requestedMeasurementSeconds": 3
+  },
+  "results": [
+    {
+      "creatures": 600,
+      "rendering": {
+        "available": true,
+        "sampleCount": 598,
+        "frameIntervalMs": {
+          "p50": 4.199999999999818,
+          "p95": 8.400000000000546,
+          "max": 8.5
+        },
+        "renderCpuMs": {
+          "p50": 4.600000001490116,
+          "p95": 6,
+          "max": 7.800000004470348
+        },
+        "updateCpuMs": {
+          "p50": 0.8000000044703484,
+          "p95": 1.3999999985098839,
+          "max": 2
+        },
+        "drawCalls": 1000,
+        "triangles": 473104,
+        "geometries": 930,
+        "textures": 1,
+        "enemies": 600,
+        "measurementSeconds": 3.00610000000149,
+        "receivedSnapshots": 30,
+        "observedEnemies": {
+          "minimum": 600,
+          "maximum": 600
+        },
+        "graphics": {
+          "vendor": "Google Inc. (NVIDIA)",
+          "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 4090 (0x00002684) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+          "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+          "devicePixelRatio": 1,
+          "viewport": {
+            "width": 1440,
+            "height": 900
+          }
+        }
+      },
+      "simulation": {
+        "steps": 160,
+        "stepCpuMs": {
+          "p50": 0.29919999999992797,
+          "p95": 0.7670999999998003,
+          "max": 1.8859000000002197
+        },
+        "snapshotCpuMs": {
+          "p50": 1.9376999999999498,
+          "p95": 3.030999999999949,
+          "max": 3.5389999999999873
+        }
+      },
+      "traffic": {
+        "initialPayloadBytes": 215459,
+        "changePayloadBytes": 2877673,
+        "updatesPerSecond": 10,
+        "encodedJsonKiBPerSecondPerClient": 351.2784423828125
+      }
+    }
+  ],
+  "limitations": [
+    "Local standalone actual Board renderer driven by deterministic recorded GameSimulation snapshots; no multiplayer transport or full application HUD.",
+    "Native browser graphics selection; inspect reported renderer because hardware acceleration is not guaranteed.",
+    "Rendering CPU measures WebGL submission, not asynchronous GPU execution. Frame intervals include scheduling and rendering.",
+    "Simulation and snapshot timings are measured separately in Node without real-time pacing; browser updates request 10Hz but advance one recorded snapshot per delivered timer callback. Overloaded runs receive fewer updates and advance less simulated time; actual counts are recorded.",
+    "Traffic is encoded JSON state-message payload per client, excluding TCP/WebSocket framing, TLS and fanout; not actual network bytes.",
+    "Zero-creature reference removes enemies/events from the 120-creature fixture to measure the same map and 48 towers.",
+    "High-health, speed-0.1 stress wave; configured test counts do not change default gameplay waves or promise supported capacity."
+  ]
+}

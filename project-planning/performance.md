@@ -47,3 +47,10 @@ A separate [native graphics sample](../deploy/browser-stress-native.json) select
 ## Next measurements
 
 After the first batching pass, measure on a physical GPU and a lower-powered device. Only introduce spatial combat indexing, cached aura/stat calculations, overlay batching or additional network compression when the corresponding measurements justify them. Keep pathfinding's existing shared goal-distance fields.
+
+
+## Woodland models and cosmetic motion - 2026-12-28
+
+The first presentation pass preserves terrain/creature batching, adds per-instance facing/stride/hit tint, and caps transient effects at 28 projectiles and 12 bursts. Richer tower construction initially raised the 600-creature checkpoint to 1000 draw calls. Merging each rigid tower assembly with vertex colors while preserving aim/action pivots reduced both tower models to three draw meshes each and the checkpoint to 376 calls. Geometry resources dropped from 930 to 306, with the same 473104 rendered triangles.
+
+Reports: [unmerged slice](../deploy/browser-stress-presentation-unmerged.json) and [final slice](../deploy/browser-stress-presentation.json). Both used Chrome 159/Windows/Node 24.18.0, native ANGLE/D3D11 on RTX 4090, 1440x900, pixel ratio 1, three seconds warmup/three seconds measurement, 600 actual creatures and 48 towers. Unmerged to merged: p95 frame interval 8.4 to 4.3ms; p95 render CPU 6.0 to 3.9ms; 30/30 updates in both. Short samples are subject to scheduling/driver noise; reduced draw count is directly supported, portable frame-rate gains are not established. The final draw count is slightly above the preceding 362-call static-art sample, with richer creature parts and capped new effects. No full software matrix, physical weaker-device, mobile/full-HUD or maximum-active-effect/audio test was repeated. Four generated effect WAVs remain pending local download/review; no audio played in the benchmark.

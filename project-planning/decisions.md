@@ -1,5 +1,9 @@
 # Decisions and open questions
 
+2026-12-28 follow-up: user supplied the four original sound pairs, completing the file-delivery blocker below. Runtime WAV copies are technically reviewed, trimmed/faded/level matched and enabled; originals and private DAT state stay in art-source, with DAT files ignored by Git. Audible mix review remains player feedback. Camera defaults to the occupied seat's zone and includes competitive lane endpoints, with a full-map toggle and spectator overview. Keep camera focus independent of build permissions so eliminated/finished seats retain their lane for inspection. Seat/map changes reset framing and zoom; ordinary state updates preserve the chosen view. Rules and protocol remain unchanged.
+
+2026-12-28 presentation decision: begin with a bounded Watchtower/Stone Lobber/Leafling slice using original woodland miniatures, cosmetic motion and pooled effects in Three.js. Merge rigid tower assemblies with vertex colors while preserving aim/action pivots; keep creature instancing. Follow reduced-motion preferences and pause without visual catch-up. Sound uses generated one-shot WAVs only, gesture activation, persisted mute/volume, eight-voice cap and cooldowns. Four Sound clips were generated but could not be saved with the tools available in this session. Keep soundAssetsReady false and show the pending notice until the existing clips are downloaded and reviewed; do not substitute or regenerate them. No gameplay/protocol changes. See presentation.md for art scope and asset completion steps.
+
 Recorded 2026-12-26. Browser-first delivery is user confirmed. Implemented: grid, stack, seats, first map, presentation, shared lives, four tower types, eleven waves including two bosses, cards, automatic intermissions, items, ability evolution chains and path planning, breach behavior, and rematch. Further content and delivery defaults remain planned.
 
 | Topic | Baseline | Reason |

@@ -4,6 +4,8 @@ import * as THREE from 'three';
 import { CARD_DEFINITIONS } from '@woodland/contracts';
 import { createGameServer } from '../../apps/server/src/server.ts';
 import { SCENARIOS } from '../fixtures/scenarios.ts';
+import { getMap } from '@woodland/simulation';
+import { getBoardFrame, fitBoardCamera } from '../../apps/client/src/board-camera.ts';
 
 // Matches the fixed, slightly angled camera, without exposing application internals.
 async function clickCell(page: Page, x: number, y: number) {
@@ -12,25 +14,12 @@ async function clickCell(page: Page, x: number, y: number) {
   const bounds = await board.boundingBox();
   if (!bounds) throw new Error('Board is not visible');
   const aspect = bounds.width / bounds.height;
+  const map = getMap('starter-glade');
   const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 200);
-  camera.position.set(3, 26, 26);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  let extentX = 0;
-  let extentY = 0;
-  for (const cx of [-7, 7])
-    for (const cy of [-11, 11]) {
-      const point = new THREE.Vector3(cx, 0, cy).applyMatrix4(camera.matrixWorldInverse);
-      extentX = Math.max(extentX, Math.abs(point.x));
-      extentY = Math.max(extentY, Math.abs(point.y));
-    }
-  const half = Math.max(extentY + 1, extentX / aspect + 1);
-  camera.left = -half * aspect;
-  camera.right = half * aspect;
-  camera.top = half;
-  camera.bottom = -half;
-  camera.updateProjectionMatrix();
-  const point = new THREE.Vector3(x - 5.5, 0.22, y - 9.5).project(camera);
+  fitBoardCamera(camera, getBoardFrame(map, 0), aspect);
+  const point = new THREE.Vector3(x - (map.width - 1) / 2, 0.22, y - (map.height - 1) / 2).project(
+    camera,
+  );
   await board.click({
     position: { x: ((point.x + 1) / 2) * bounds.width, y: ((1 - point.y) / 2) * bounds.height },
   });

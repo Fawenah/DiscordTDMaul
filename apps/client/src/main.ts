@@ -31,6 +31,7 @@ import {
   type ServerHealth,
 } from '@woodland/contracts';
 import { Board } from './board.ts';
+import { GameAudio } from './game-audio.ts';
 import { buildStats } from './build-stats.ts';
 import { cardTowerPreviews } from './reward-preview.ts';
 import { enemyStatusEffects } from './status-effects.ts';
@@ -75,6 +76,52 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
 initializeGameMenus();
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+// Original sources are retained privately; runtime WAVs are decoded/level checked.
+const soundAssetsReady = true;
+let soundSettings = { muted: false, volume: 0.35 };
+try {
+  const saved: unknown = JSON.parse(localStorage.getItem('woodland:sound') ?? 'null');
+  if (
+    saved &&
+    typeof saved === 'object' &&
+    'muted' in saved &&
+    'volume' in saved &&
+    typeof saved.muted === 'boolean' &&
+    typeof saved.volume === 'number' &&
+    Number.isFinite(saved.volume)
+  )
+    soundSettings = { muted: saved.muted, volume: Math.max(0, Math.min(1, saved.volume)) };
+} catch {
+  /* Storage is optional. */
+}
+const gameAudio = new GameAudio(soundSettings);
+const soundMuted = el<HTMLInputElement>('sound-muted');
+const soundVolume = el<HTMLInputElement>('sound-volume');
+soundMuted.checked = soundSettings.muted;
+soundVolume.value = String(soundSettings.volume);
+el('sound-volume-value').textContent = `${Math.round(soundSettings.volume * 100)}%`;
+if (soundAssetsReady)
+  el('sound-status').textContent =
+    'Soft woodland effects. Sounds begin after your first interaction; preferences stay on this browser.';
+function saveSoundSettings() {
+  soundSettings = { muted: soundMuted.checked, volume: Number(soundVolume.value) };
+  gameAudio.setMuted(soundSettings.muted);
+  gameAudio.setVolume(soundSettings.volume);
+  el('sound-volume-value').textContent = `${Math.round(soundSettings.volume * 100)}%`;
+  try {
+    localStorage.setItem('woodland:sound', JSON.stringify(soundSettings));
+  } catch {
+    /* Optional. */
+  }
+}
+soundMuted.addEventListener('change', saveSoundSettings);
+soundVolume.addEventListener('input', saveSoundSettings);
+const unlockAudio = (event: Event) => {
+  if (soundAssetsReady && event.isTrusted) void gameAudio.unlock();
+};
+document.addEventListener('pointerdown', unlockAudio, { capture: true });
+document.addEventListener('keydown', unlockAudio, { capture: true });
+window.addEventListener('pagehide', () => gameAudio.resetBaseline());
 const nameInput = el<HTMLInputElement>('player-name'),
   roomInput = el<HTMLInputElement>('room-input');
 const roomFromURL = new URL(location.href).searchParams.get('room') ?? '';
@@ -276,6 +323,7 @@ function showRecovery(message: string, kind: typeof recoveryKind = 'network') {
   el<HTMLButtonElement>('retry').disabled = connecting;
 }
 function campGone(message: string, kind: 'camp-gone' | 'shutdown' = 'camp-gone') {
+  gameAudio.resetBaseline();
   stopped = true;
   setStatus('');
   clearTimeout(retryTimer);
@@ -1082,11 +1130,16 @@ function updateUI() {
     ?.storage.find((entry) => entry.id === selectedItem?.id);
   board.update(
     snapshot,
-    playable ? seat!.id : null,
+    seat?.id ?? null,
     selectedItem ? 'equip' : !playable ? 'inspect' : mode,
     selectedTower,
     item?.itemId,
   );
+  const overviewButton = el<HTMLButtonElement>('toggle-overview');
+  overviewButton.disabled = !seat;
+  overviewButton.textContent = board.isOverview && seat ? 'Focus my zone' : 'Show full map';
+  overviewButton.setAttribute('aria-pressed', String(board.isOverview && !!seat));
+  if (connected) gameAudio.update(snapshot, seat?.id ?? null);
   el('cell-action').textContent = selectedItem
     ? 'Equip at cell'
     : mode === 'build'
@@ -1412,6 +1465,7 @@ async function connect(create = false, fresh = false, automatic = false) {
     });
     joined.onLeave(() => {
       if (room !== active) return;
+      gameAudio.resetBaseline();
       room = null;
       connected = false;
       clearPending();
@@ -1561,6 +1615,10 @@ el('inspect-cell').addEventListener('click', () => {
   refreshInspection();
 });
 el('reset-view').addEventListener('click', () => board.resetView());
+el('toggle-overview').addEventListener('click', () => {
+  board.setOverview(!board.isOverview);
+  updateUI();
+});
 el('start-match').addEventListener('click', () => send({ type: 'startMatch' }));
 el('start-wave').addEventListener('click', () => send({ type: 'startWave' }));
 el('rematch').addEventListener('click', () => send({ type: 'resetMatch' }));
@@ -1599,6 +1657,7 @@ el('fresh-join').addEventListener('click', () => {
 });
 el('refresh-game').addEventListener('click', () => location.reload());
 async function returnToWelcome() {
+  gameAudio.resetBaseline();
   stopped = true;
   generation++;
   clearTimeout(retryTimer);

@@ -19,6 +19,7 @@ export const gameMarkup = `
       <button id="open-paths" aria-haspopup="dialog" aria-controls="paths-dialog">Evolutions</button>
       <button id="open-upgrades" aria-haspopup="dialog" aria-controls="upgrades-dialog">Run upgrades</button>
       <button id="open-guide" aria-haspopup="dialog" aria-controls="guide-dialog">Guide</button>
+      <button id="open-sound" aria-haspopup="dialog" aria-controls="sound-dialog">Sound</button>
     </nav>
     <span id="game-connection" class="connection">Not connected</span>
   </header>
@@ -53,7 +54,7 @@ export const gameMarkup = `
   </div>
   <section class="game-dock" aria-label="Build and inventory">
     <div class="dock-toolbar toolbar" role="group" aria-label="Map tools">
-      <button id="build-mode" aria-pressed="true">Build · 20 gold</button><button id="inspect-mode" aria-pressed="false">Inspect</button><button id="sell-mode" aria-pressed="false">Sell · 15 gold</button><button id="reset-view">Reset view</button>
+      <button id="build-mode" aria-pressed="true">Build · 20 gold</button><button id="inspect-mode" aria-pressed="false">Inspect</button><button id="sell-mode" aria-pressed="false">Sell · 15 gold</button><button id="reset-view">Reset view</button><button id="toggle-overview" type="button" aria-pressed="false" disabled>Show full map</button>
       <button id="open-grid" aria-haspopup="dialog" aria-controls="grid-dialog">Grid tools</button><span class="dock-tip">Select a tower, then a tile in your zone.</span>
     </div>
     <div class="dock-content">
@@ -82,6 +83,7 @@ export const gameMarkup = `
       '',
     )}</div><p class="muted">Stone shells mark armour, moss buds mark regeneration, and ember crests mark slow resistance. The hourglass, flame and snowflake above a creature show active slow, burning and freeze effects.</p></dialog>
   <dialog id="guide-dialog" class="game-dialog" aria-labelledby="guide-heading"><header class="dialog-heading"><h2 id="guide-heading">Defend the glade</h2>${closeButton}</header><h3>Your build zones</h3><div id="map-legend" class="map-legend" aria-label="Map build zones"></div><p>Golden rings mark entrances. The cottage is the village goal. Choose a tower and click your coloured tiles to build. Click a built tower to inspect it, or use Inspect to examine any tile. Sell mode removes your towers.</p><h3>Waves & rewards</h3><p id="guide-waves">Survive 15 waves through Meadow, Mosswood and Emberfall. Bosses guard waves 5, 10 and 15; defeating the final boss and its pack wins the run. Open Wave briefing to see incoming creatures and traits. Each escape costs shared lives. Blocked creatures quickly destroy towers. Final hits earn ${DEFAULT_KILL_BOUNTY} gold for the killing seat; completing a wave gives each active seat 20 bonus gold. Later waves begin automatically after ten seconds. Choose a card through the end of the following wave; missed choices are random. The first two bosses offer items or evolutions.</p><h3>Items & friends</h3><p>Select an item from storage, then click a compatible own tower. Sell its tower to move an item; destruction loses it. Use Camp & friends to invite, take or release a seat. Refresh reconnects; the run pauses when nobody controls a seat.</p><p id="effect-status" class="effect-status" hidden></p></dialog>
+  <dialog id="sound-dialog" class="game-dialog" aria-labelledby="sound-heading"><header class="dialog-heading"><h2 id="sound-heading">Sounds of the glade</h2>${closeButton}</header><p id="sound-status" class="muted">Soft woodland effects. Sounds begin after your first interaction; preferences stay on this browser.</p><label class="sound-toggle"><input id="sound-muted" type="checkbox">Mute sound effects</label><label>Sound effects volume <output id="sound-volume-value">35%</output><input id="sound-volume" type="range" min="0" max="1" step="0.05" value="0.35"></label></dialog>
   <dialog id="grid-dialog" class="game-dialog" aria-labelledby="grid-heading"><header class="dialog-heading"><h2 id="grid-heading">Grid tools</h2>${closeButton}</header><p class="muted">Keyboard placement and development coordinates. Uses the currently selected tower, tool or item.</p><p class="dialog-feedback" role="status" hidden></p><form id="cell-form" class="cell-form" aria-label="Keyboard grid placement"><label>X<input id="cell-x" type="number" min="0" max="11" value="2" required></label><label>Y<input id="cell-y" type="number" min="0" max="19" value="12" required></label><button id="cell-action" type="submit">Place at cell</button><button id="inspect-cell" type="button">Inspect at cell</button></form><p id="grid-inspection" class="muted" aria-live="polite"></p></dialog>
 </section>`;
 

@@ -3,32 +3,17 @@ import * as THREE from 'three';
 import { createGameServer } from '../../apps/server/src/server.ts';
 import { getMap } from '@woodland/simulation';
 import { openDialog, closeDialogs } from './game-ui-helpers.ts';
+import { getBoardFrame, fitBoardCamera } from '../../apps/client/src/board-camera.ts';
 
 // Project a lane cell through the production camera without exposing app internals.
-async function clickLaneCell(page: Page, x: number, y: number) {
+async function clickLaneCell(page: Page, x: number, y: number, seatId: number | null) {
   const map = getMap('five-lanes');
   const board = page.locator('#board');
   const bounds = await board.boundingBox();
   if (!bounds) throw Error('Board is not visible');
   const aspect = bounds.width / bounds.height;
   const camera = new THREE.OrthographicCamera(-12, 12, 12, -12, 0.1, 200);
-  camera.position.set(3, 26, 26);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld();
-  let extentX = 0,
-    extentY = 0;
-  for (const cx of [-map.width / 2 - 1, map.width / 2 + 1])
-    for (const cz of [-map.height / 2 - 1, map.height / 2 + 1]) {
-      const point = new THREE.Vector3(cx, 0, cz).applyMatrix4(camera.matrixWorldInverse);
-      extentX = Math.max(extentX, Math.abs(point.x));
-      extentY = Math.max(extentY, Math.abs(point.y));
-    }
-  const half = Math.max(extentY + 1, extentX / aspect + 1);
-  camera.left = -half * aspect;
-  camera.right = half * aspect;
-  camera.top = half;
-  camera.bottom = -half;
-  camera.updateProjectionMatrix();
+  fitBoardCamera(camera, getBoardFrame(map, seatId), aspect);
   const point = new THREE.Vector3(x - (map.width - 1) / 2, 0.22, y - (map.height - 1) / 2).project(
     camera,
   );
@@ -69,16 +54,51 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await owner.locator('#create-room').click();
     await expect(owner.locator('#lane-scoreboard')).toBeVisible();
     await owner.locator('[data-tower-type="wall"]').click();
-    await clickLaneCell(owner, 1, 14);
+    await expect(owner.locator('#toggle-overview')).toBeEnabled();
+    await clickLaneCell(owner, 1, 14, 0);
     await expect(owner.locator('[data-seat="0"] .stats')).toContainText('75 gold');
     await rival.goto(await owner.locator('#invite-link').inputValue());
     await rival.getByLabel('Your name').fill('Right lane');
     await rival.locator('#join-room').click();
+    await expect(rival.locator('#toggle-overview')).toBeDisabled();
     await openDialog(rival, 'camp');
     await rival.getByRole('button', { name: 'Take Lane 5', exact: true }).click();
     await closeDialogs(rival);
-    await clickLaneCell(rival, 66, 3);
+    await expect(rival.locator('#toggle-overview')).toBeEnabled();
+    await clickLaneCell(rival, 66, 3, 4);
     await expect(rival.locator('[data-seat="4"] .stats')).toContainText('60 gold');
+    await rival.locator('#toggle-overview').click();
+    await expect(rival.locator('#toggle-overview')).toHaveText('Focus my zone');
+    // Close selected-tower details before using the far corner beneath that overlay.
+    await rival.locator('#clear-inspection').click();
+    await rival.locator('[data-tower-type="wall"]').click();
+    await clickLaneCell(rival, 71, 14, null);
+    await expect(rival.locator('[data-seat="4"] .stats')).toContainText('55 gold');
+    await rival.locator('#toggle-overview').click();
+    await rival.locator('#reset-view').click();
+    await rival.locator('#inspect-mode').click();
+    await clickLaneCell(rival, 66, 3, 4);
+    await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
+    // Taking another seat must reframe immediately, then restore the inherited lane.
+    await openDialog(rival, 'camp');
+    await rival.locator('#spectate').click();
+    await rival.getByRole('button', { name: 'Take Lane 3', exact: true }).click();
+    await closeDialogs(rival);
+    await rival.locator('[data-tower-type="wall"]').click();
+    await clickLaneCell(rival, 33, 14, 2);
+    await expect(rival.locator('[data-seat="2"] .stats')).toContainText('75 gold');
+    await openDialog(rival, 'camp');
+    await rival.locator('#spectate').click();
+    await rival.getByRole('button', { name: 'Take Lane 5', exact: true }).click();
+    await closeDialogs(rival);
+    await rival.locator('#inspect-mode').click();
+    await clickLaneCell(rival, 66, 3, 4);
+    await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
+    await rival.reload();
+    await expect(rival.locator('#your-role')).toContainText('Lane 5');
+    await rival.locator('#inspect-mode').click();
+    await clickLaneCell(rival, 66, 3, 4);
+    await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     await owner.screenshot({ path: 'test-results/five-lanes-camera.png', fullPage: true });
     await owner.locator('#start-match').click();
     await owner.locator('#start-wave').click();
@@ -89,6 +109,11 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await expect(rival.locator('#lives')).toHaveText('1 / 1');
     await expect(owner.locator('#build-mode')).toBeDisabled();
     await expect(owner.locator('#match-notice')).toContainText('Lane 5 wins');
+    await owner.locator('#inspect-mode').click();
+    await clickLaneCell(owner, 1, 14, 0);
+    await expect(owner.locator('#tower-inspection')).toContainText('Wall');
+    await clickLaneCell(rival, 66, 3, 4);
+    await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     expect(errors).toEqual([]);
   } finally {
     await Promise.all(contexts.map((context) => context.close()));

@@ -14,3 +14,6 @@ Thumbs.db
 .vscode/
 test-results/
 playwright-report/
+
+# Private Sound continuation state; runtime assets use WAV copies only.
+art-source/**/*.dat

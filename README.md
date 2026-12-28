@@ -54,6 +54,10 @@ Build zones have outlined boundaries and distinct seat colours matching the lege
 
 Five ground creature types and three distinct bosses now appear across three themed acts. Open **Wave briefing** for the upcoming/current pack, its boss and a trait guide.
 
+The first [woodland presentation slice](project-planning/presentation.md) adds leafy timber Watchtowers, mossy Stone Lobbers and seed-pod Leaflings, with aiming, walking, projectiles and soft impact feedback. Reduced-motion preferences suppress transient animation. Four soft woodland sound effects play after your first interaction; **Sound** saves mute/volume preferences. Runtime WAVs were checked for decoding, clipping and levels; listening feedback remains useful for the mix.
+
+The camera centers and fits your seat's build zone, including competitive lane entrances and goals. Claiming or changing seats and refreshing restore your zone; elimination keeps your view on that lane. **Show full map** switches to an overview, and **Focus my zone** returns. Spectators see the full map. Scroll zoom and **Reset view** apply to the current view.
+
 | Waves | Theme | Introductions and boss |
 | --- | --- | --- |
 | 1–5 | Meadow | Leaflings, fast/fragile Gale runners, mixed packs, armored Pebblebacks; Meadow Warden |

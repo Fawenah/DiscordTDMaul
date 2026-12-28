@@ -1035,3 +1035,21 @@ body.in-game #status.error {
 .lane-standing[data-lane-status='inactive'] {
   opacity: 0.7;
 }
+
+#sound-dialog {
+  max-width: 430px;
+}
+#sound-dialog .sound-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 20px 0;
+}
+#sound-muted {
+  width: auto;
+}
+#sound-volume {
+  accent-color: #54755b;
+  width: 100%;
+  padding: 8px 0;
+}

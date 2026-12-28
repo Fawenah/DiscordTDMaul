@@ -6,6 +6,10 @@ import { EnemyModels } from './enemy-visuals.ts';
 import { batchTerrain } from './terrain-batches.ts';
 import { EnemyBatches } from './enemy-batches.ts';
 import { seatColor } from './seat-colors.ts';
+import { createTowerModel, type TowerModel } from './tower-models.ts';
+import { getCreaturePose } from './creature-motion.ts';
+import { CombatEffects } from './combat-effects.ts';
+import { getBoardFrame, fitBoardCamera } from './board-camera.ts';
 import {
   TOWER_DEFINITIONS,
   ITEM_DEFINITIONS,
@@ -27,6 +31,20 @@ interface EnemyVisual {
   statusIcons: Record<EnemyStatus, THREE.Sprite>;
   samples: Sample[];
   lastTick: number;
+  heading: number;
+  moving: boolean;
+  frozen: boolean;
+  health: number;
+  hitAt: number;
+}
+
+interface TowerVisual {
+  group: THREE.Group;
+  model?: TowerModel;
+  shotAt: number;
+  pulseAt: number;
+  level: number;
+  kick: number;
 }
 
 export class Board {
@@ -44,7 +62,10 @@ export class Board {
   private enemyVisuals = new Map<string, EnemyVisual>();
   private towerBars = new Map<string, { group: THREE.Group; fill: THREE.Mesh }>();
   private auraMarkers = new Map<string, THREE.Mesh>();
-  private splashes: { ring: THREE.Mesh; until: number }[] = [];
+  private towerVisuals = new Map<string, TowerVisual>();
+  private effects = new CombatEffects(this.scene);
+  private visualTime = 0;
+  private previousFrame = performance.now();
   private firePatches: THREE.Mesh[] = [];
   private fireGeometry = new THREE.CircleGeometry(1, 24);
   private fireMaterial = new THREE.MeshBasicMaterial({
@@ -63,7 +84,6 @@ export class Board {
   private enemyModels = new EnemyModels();
   private enemyBatchGroup = new THREE.Group();
   private enemyBatches = new EnemyBatches(this.enemyBatchGroup, this.enemyModels);
-  private shots: { line: THREE.Line; until: number }[] = [];
   private animation = 0;
   private renderRequested = true;
   private disposed = false;
@@ -116,6 +136,7 @@ export class Board {
   private diagnosticUpdateCount = 0;
   private diagnosticPreviousFrame: number | null = null;
   private zoom = 1;
+  private overview = false;
   private hovered: [number, number] | null = null;
 
   constructor(
@@ -141,33 +162,6 @@ export class Board {
     this.auraRange.visible = false;
     this.rangeRing.rotation.x = -Math.PI / 2;
     this.rangeRing.visible = false;
-    for (let i = 0; i < 32; i++) {
-      const geometry = new THREE.BufferGeometry();
-      geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
-      const line = new THREE.Line(
-        geometry,
-        new THREE.LineBasicMaterial({ color: 0xe9b352, transparent: true, opacity: 0.9 }),
-      );
-      line.visible = false;
-      line.frustumCulled = false;
-      this.scene.add(line);
-      this.shots.push({ line, until: 0 });
-    }
-    for (let i = 0; i < 8; i++) {
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(1, 0.035, 4, 32),
-        new THREE.MeshBasicMaterial({
-          color: 0xe7a15c,
-          transparent: true,
-          opacity: 0.8,
-          depthWrite: false,
-        }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.visible = false;
-      this.scene.add(ring);
-      this.splashes.push({ ring, until: 0 });
-    }
     this.hover.visible = false;
     try {
       this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -203,71 +197,52 @@ export class Board {
     selectedItem?: ItemId,
   ) {
     const updateStarted = this.options.collectDiagnostics ? performance.now() : 0;
+    const seatChanged = seatId !== this.seatId;
     this.snapshot = snapshot;
     this.seatId = seatId;
     this.mode = mode;
     this.selectedTower = selectedTower;
     this.selectedItem = selectedItem;
     const mapKey = JSON.stringify(snapshot.map) + snapshot.activeSeatCount;
-    if (mapKey !== this.mapKey) {
+    const mapChanged = mapKey !== this.mapKey;
+    if (mapChanged) {
       this.mapKey = mapKey;
       this.buildTerrain();
+    }
+    if (mapChanged || seatChanged) {
+      this.overview = false;
+      this.hovered = null;
       this.resetView();
     }
     const matchKey = `${snapshot.roomId}:${snapshot.matchId}`;
-    if (matchKey !== this.matchKey) {
+    const newMatch = matchKey !== this.matchKey;
+    if (newMatch) {
       this.matchKey = matchKey;
       for (const visual of this.enemyVisuals.values()) this.removeEnemy(visual);
       this.enemyVisuals.clear();
       this.towerKey = '__reset__';
-      for (const splash of this.splashes) {
-        splash.until = 0;
-        splash.ring.visible = false;
-      }
+      this.effects.reset();
+      this.towerVisuals.clear();
       this.seenEvent = snapshot.combatEvents.at(-1)?.id ?? 0;
       this.lastTick = snapshot.tick;
-      for (const shot of this.shots) {
-        shot.until = 0;
-        shot.line.visible = false;
-      }
     }
     const towerKey = snapshot.towers.map((t) => `${t.id}:${t.variant}:${t.item}`).join(',');
     if (towerKey !== this.towerKey) {
       this.towerKey = towerKey;
+      const previousTowers = this.towerVisuals;
+      this.towerVisuals = new Map();
       this.clear(this.towers);
       this.towerBars.clear();
       this.auraMarkers.clear();
       for (const tower of snapshot.towers) {
         const group = new THREE.Group();
-        this.box(group, 0.68, 0.22, 0.68, 0xe4ddc9, 0, 0.33, 0);
         const towerColor = seatColor(tower.seatId);
-        if (tower.type === 'watchtower') {
-          this.box(group, 0.46, 0.7, 0.46, 0x79614b, 0, 0.77, 0);
-          const roof = new THREE.Mesh(
-            new THREE.ConeGeometry(0.5, 0.43, 4),
-            this.material(towerColor),
-          );
-          roof.rotation.y = Math.PI / 4;
-          roof.position.y = 1.33;
-          group.add(roof);
-          this.box(group, 0.13, 0.15, 0.13, 0xe9bd79, 0, 1.08, 0.26);
-        } else if (tower.type === 'stone-lobber') {
-          this.box(group, 0.66, 0.35, 0.58, towerColor, 0, 0.6, 0);
-          this.box(group, 0.12, 0.68, 0.15, 0x79614b, -0.21, 1, 0);
-          this.box(group, 0.12, 0.68, 0.15, 0x79614b, 0.21, 1, 0);
-          const arm = new THREE.Mesh(
-            new THREE.BoxGeometry(0.14, 0.12, 0.8),
-            this.material(0xb29b73),
-          );
-          arm.rotation.x = -0.35;
-          arm.position.y = 1.14;
-          group.add(arm);
-          const stone = new THREE.Mesh(
-            new THREE.SphereGeometry(0.19, 8, 6),
-            this.material(0x899387),
-          );
-          stone.position.set(0, 1.36, 0.34);
-          group.add(stone);
+        let model: TowerModel | undefined;
+        if (tower.type !== 'watchtower' && tower.type !== 'stone-lobber')
+          this.box(group, 0.68, 0.22, 0.68, 0xe4ddc9, 0, 0.33, 0);
+        if (tower.type === 'watchtower' || tower.type === 'stone-lobber') {
+          model = createTowerModel(tower.type, towerColor);
+          group.add(model.group);
         } else if (tower.type === 'dew-bell') {
           this.box(group, 0.13, 1.12, 0.13, towerColor, -0.25, 0.97, 0);
           this.box(group, 0.13, 1.12, 0.13, towerColor, 0.25, 0.97, 0);
@@ -322,6 +297,20 @@ export class Board {
           tower.y - snapshot.map.height / 2 + 0.5,
         );
         this.towers.add(group);
+        const previous = previousTowers.get(tower.id);
+        if (model && previous?.model) model.yaw.rotation.y = previous.model.yaw.rotation.y;
+        const placed = !previous && !newMatch;
+        this.towerVisuals.set(tower.id, {
+          group,
+          model,
+          shotAt: previous?.shotAt ?? -Infinity,
+          pulseAt: previous?.pulseAt ?? (placed ? this.visualTime : -Infinity),
+          level: tower.level,
+          kick: tower.type === 'watchtower' ? 0.16 : 0.7,
+        });
+        if (placed && !this.reducedMotion.matches)
+          this.effects.burst(group.position.clone().setY(0.28), 'build', this.visualTime);
+
         const bar = this.makeBar();
         bar.group.position.y = tower.type === 'wall' ? 1.15 : 1.8;
         group.add(bar.group);
@@ -329,6 +318,17 @@ export class Board {
       }
     }
     for (const tower of snapshot.towers) {
+      const presentation = this.towerVisuals.get(tower.id);
+      if (presentation && presentation.level !== tower.level) {
+        presentation.level = tower.level;
+        presentation.pulseAt = this.visualTime;
+        if (!this.reducedMotion.matches)
+          this.effects.burst(
+            presentation.group.position.clone().setY(0.28),
+            'upgrade',
+            this.visualTime,
+          );
+      }
       const aura = this.auraMarkers.get(tower.id);
       if (aura) aura.visible = tower.stats.auraSourceId !== null;
       const bar = this.towerBars.get(tower.id);
@@ -375,6 +375,10 @@ export class Board {
         if (visual.samples.length > 5) visual.samples.shift();
         visual.lastTick = snapshot.tick;
       }
+      if (enemy.health < visual.health) visual.hitAt = this.visualTime;
+      visual.health = enemy.health;
+      visual.moving = enemy.state === 'walking' && !snapshot.paused;
+      visual.frozen = enemy.freezeTicks > 0;
       const statuses = enemyStatusEffects(enemy, snapshot);
       visual.slowRing.visible = statuses.includes('slowed');
       (visual.slowRing.material as THREE.MeshBasicMaterial).color.setHex(
@@ -400,44 +404,41 @@ export class Board {
     for (const event of snapshot.combatEvents) {
       if (event.id <= this.seenEvent) continue;
       this.seenEvent = event.id;
-      if (event.kind === 'splash' && !this.reducedMotion.matches) {
-        const effect = this.splashes.find((s) => s.until < now);
-        if (effect) {
-          effect.ring.position.set(
-            event.toX - snapshot.map.width / 2 + 0.5,
-            0.28,
-            event.toY - snapshot.map.height / 2 + 0.5,
-          );
-          effect.ring.scale.setScalar(
-            event.radius ?? TOWER_DEFINITIONS['stone-lobber'].splashRadius,
-          );
-          effect.until = now + 240;
-          effect.ring.visible = true;
-        }
-      }
-      if (this.reducedMotion.matches || (event.kind !== 'shot' && event.kind !== 'breach'))
-        continue;
-      const shot = this.shots.find((s) => s.until < now);
-      if (!shot) continue;
-      const positions = shot.line.geometry.getAttribute('position') as THREE.BufferAttribute;
-      positions.setXYZ(
-        0,
-        event.x - snapshot.map.width / 2 + 0.5,
-        event.kind === 'shot' ? 1.1 : 0.6,
-        event.y - snapshot.map.height / 2 + 0.5,
-      );
-      positions.setXYZ(
-        1,
+      if (this.reducedMotion.matches || snapshot.paused) continue;
+      const point = new THREE.Vector3(
         event.toX - snapshot.map.width / 2 + 0.5,
-        0.6,
+        0.29,
         event.toY - snapshot.map.height / 2 + 0.5,
       );
-      positions.needsUpdate = true;
-      (shot.line.material as THREE.LineBasicMaterial).color.setHex(
-        event.kind === 'shot' ? 0xe9b352 : 0xbd7656,
-      );
-      shot.until = now + 150;
-      shot.line.visible = true;
+      if (event.kind === 'shot') {
+        const source = snapshot.towers.find((t) => t.x === event.x && t.y === event.y);
+        const visual = source && this.towerVisuals.get(source.id);
+        if (
+          source &&
+          visual?.model &&
+          (source.type === 'watchtower' || source.type === 'stone-lobber')
+        ) {
+          visual.shotAt = this.visualTime;
+          visual.model.yaw.rotation.y = Math.atan2(event.toX - event.x, event.toY - event.y);
+          this.effects.shot(
+            source.type,
+            visual.group.position.clone().setY(source.type === 'watchtower' ? 1.35 : 1.1),
+            point.clone().setY(0.6),
+            this.visualTime,
+          );
+        }
+      } else if (event.kind === 'splash') {
+        this.effects.burst(
+          point,
+          'hit',
+          this.visualTime,
+          event.radius ?? TOWER_DEFINITIONS['stone-lobber'].splashRadius,
+        );
+      } else if (event.kind === 'kill') {
+        this.effects.burst(point, 'kill', this.visualTime, 0.4);
+      } else if (event.kind === 'breach' || event.kind === 'destroy') {
+        this.effects.burst(point, 'breach', this.visualTime);
+      }
     }
     this.lastTick = snapshot.tick;
     this.refreshHover();
@@ -449,11 +450,16 @@ export class Board {
 
   resetView() {
     this.zoom = 1;
-    // Keep grid rows nearly horizontal so wide lane maps remain easy to read.
-    this.camera.position.set(3, 26, 26);
-    this.camera.lookAt(0, 0, 0);
-    this.camera.updateMatrixWorld();
     this.resize();
+  }
+  get isOverview() {
+    return this.overview || this.seatId === null;
+  }
+  setOverview(overview: boolean) {
+    this.overview = overview;
+    this.hovered = null;
+    this.resetView();
+    this.refreshHover();
   }
   dispose() {
     this.disposed = true;
@@ -487,14 +493,7 @@ export class Board {
     this.firePatches = [];
     this.auraRange.clear();
     this.auraCells = [];
-    for (const shot of this.shots) {
-      shot.line.geometry.dispose();
-      (shot.line.material as THREE.Material).dispose();
-    }
-    for (const splash of this.splashes) {
-      splash.ring.geometry.dispose();
-      (splash.ring.material as THREE.Material).dispose();
-    }
+    this.effects.dispose();
     this.renderer?.dispose();
     this.renderer?.domElement.remove();
   }
@@ -572,6 +571,14 @@ export class Board {
       statusIcons,
       samples: [{ time, x: enemy.x, y: enemy.y }],
       lastTick: tick,
+      heading: Math.atan2(
+        (enemy.toX ?? enemy.fromX) - enemy.fromX,
+        (enemy.toY ?? enemy.fromY) - enemy.fromY,
+      ),
+      moving: enemy.state === 'walking',
+      frozen: enemy.freezeTicks > 0,
+      health: enemy.health,
+      hitAt: -Infinity,
     };
   }
   private removeEnemy(visual: EnemyVisual) {
@@ -582,7 +589,11 @@ export class Board {
   }
   private animate = (now: number) => {
     if (this.disposed) return;
+    const elapsed = Math.min(50, Math.max(0, now - this.previousFrame));
+    this.previousFrame = now;
     if (this.snapshot && this.container.offsetParent !== null) {
+      if (!this.snapshot.paused && document.visibilityState !== 'hidden')
+        this.visualTime += elapsed;
       if (this.options.collectDiagnostics) {
         if (this.diagnosticPreviousFrame !== null)
           this.diagnosticFrames[this.diagnosticFrameCount++ % 1024] =
@@ -602,23 +613,35 @@ export class Board {
         const snap = diagonal || Math.hypot(a.x - b.x, a.y - b.y) > 1;
         const x = snap ? (t < 1 ? a.x : b.x) : THREE.MathUtils.lerp(a.x, b.x, t),
           y = snap ? (t < 1 ? a.y : b.y) : THREE.MathUtils.lerp(a.y, b.y, t);
+        if (Math.hypot(a.x - b.x, a.y - b.y) > 0.001)
+          visual.heading = Math.atan2(b.x - a.x, b.y - a.y);
         visual.group.position.set(
           x - this.snapshot.map.width / 2 + 0.5,
           0,
           y - this.snapshot.map.height / 2 + 0.5,
         );
       }
-      const hadEffects =
-        this.shots.some((shot) => shot.line.visible) || this.splashes.some((s) => s.ring.visible);
-      for (const splash of this.splashes)
-        splash.ring.visible = splash.until > now && !this.reducedMotion.matches;
-      for (const shot of this.shots)
-        shot.line.visible = shot.until > now && !this.reducedMotion.matches;
+      const hadEffects = this.effects.active;
+      const activeEffects = this.effects.update(this.visualTime, this.reducedMotion.matches);
+      let towerMotion = false;
+      for (const visual of this.towerVisuals.values()) {
+        const shot = (this.visualTime - visual.shotAt) / 320;
+        const pulse = (this.visualTime - visual.pulseAt) / 300;
+        const enabled = !this.reducedMotion.matches;
+        if (visual.model) {
+          const kick = enabled && shot >= 0 && shot < 1 ? Math.sin(shot * Math.PI) : 0;
+          visual.model.action.rotation.x = visual.model.restRotationX - kick * visual.kick;
+        }
+        const settle = enabled && pulse >= 0 && pulse < 1 ? Math.sin(pulse * Math.PI) * 0.06 : 0;
+        visual.group.scale.set(1 - settle / 2, 1 + settle, 1 - settle / 2);
+        towerMotion ||= (shot >= 0 && shot <= 1.2) || (pulse >= 0 && pulse <= 1.2);
+      }
       if (
         this.renderRequested ||
         this.enemyVisuals.size ||
         hadEffects ||
-        this.shots.some((shot) => shot.line.visible)
+        activeEffects ||
+        towerMotion
       )
         this.draw();
     }
@@ -735,23 +758,10 @@ export class Board {
       aspect = w / h;
     this.renderer?.setSize(w, h);
     const map = this.snapshot?.map;
-    let extentX = 8,
-      extentY = 8;
-    if (map) {
-      extentX = extentY = 0;
-      for (const x of [-map.width / 2 - 1, map.width / 2 + 1])
-        for (const z of [-map.height / 2 - 1, map.height / 2 + 1]) {
-          const point = new THREE.Vector3(x, 0, z).applyMatrix4(this.camera.matrixWorldInverse);
-          extentX = Math.max(extentX, Math.abs(point.x));
-          extentY = Math.max(extentY, Math.abs(point.y));
-        }
-    }
-    const half = Math.max(extentY + 1, extentX / aspect + 1) / this.zoom;
-    this.camera.left = -half * aspect;
-    this.camera.right = half * aspect;
-    this.camera.top = half;
-    this.camera.bottom = -half;
-    this.camera.updateProjectionMatrix();
+    const focusSeat =
+      this.isOverview || this.seatId! >= (this.snapshot?.activeSeatCount ?? 0) ? null : this.seatId;
+    const frame = map ? getBoardFrame(map, focusSeat) : { xMin: -6, xMax: 6, zMin: -10, zMax: 10 };
+    fitBoardCamera(this.camera, frame, aspect, this.zoom);
     this.render();
   }
   private cellAt(event: MouseEvent | PointerEvent): [number, number] | null {
@@ -835,8 +845,8 @@ export class Board {
       }
     }
     this.container.title = tower
-      ? `${TOWER_DEFINITIONS[tower.type].name} · ${tower.health} / ${tower.stats.maxHealth} health · range ${tower.stats.range}`
-      : `Cell ${x}, ${y}${legal ? '' : ' — unavailable'}`;
+      ? `${TOWER_DEFINITIONS[tower.type].name} Â· ${tower.health} / ${tower.stats.maxHealth} health Â· range ${tower.stats.range}`
+      : `Cell ${x}, ${y}${legal ? '' : ' â€” unavailable'}`;
   }
   private placementRange(type: TowerType) {
     return buildStats(
@@ -903,8 +913,18 @@ export class Board {
     this.renderRequested = false;
     const started = this.options.collectDiagnostics ? performance.now() : 0;
     this.enemyBatches.begin();
-    for (const visual of this.enemyVisuals.values())
-      this.enemyBatches.add(visual.species, visual.group.position, visual.boss);
+    for (const [id, visual] of this.enemyVisuals) {
+      const pose = getCreaturePose({
+        id,
+        heading: visual.heading,
+        timeMs: this.visualTime,
+        moving: visual.moving && visual.species === 'leafling',
+        frozen: visual.frozen,
+        reducedMotion: this.reducedMotion.matches,
+        hitElapsedMs: this.visualTime - visual.hitAt,
+      });
+      this.enemyBatches.add(visual.species, visual.group.position, visual.boss, pose);
+    }
     this.enemyBatches.end();
     this.renderer?.render(this.scene, this.camera);
     if (this.options.collectDiagnostics && this.renderer)
