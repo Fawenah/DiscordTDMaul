@@ -105,8 +105,8 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await expect(owner.locator('[data-lane-seat="0"]')).toContainText('Out');
     await expect(rival.locator('[data-lane-seat="4"]')).toContainText('Winner');
     await expect(owner.locator('[data-lane-seat="1"]')).toContainText('Inactive');
-    await expect(owner.locator('#lives')).toContainText('0 / 1');
-    await expect(rival.locator('#lives')).toHaveText('1 / 1');
+    await expect(owner.locator('#lives')).toContainText('0 lives');
+    await expect(rival.locator('#lives')).toHaveText('1 lives');
     await expect(owner.locator('#build-mode')).toBeDisabled();
     await expect(owner.locator('#match-notice')).toContainText('Lane 5 wins');
     await owner.locator('#inspect-mode').click();

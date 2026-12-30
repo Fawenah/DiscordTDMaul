@@ -27,7 +27,7 @@ export const gameMarkup = `
   </header>
   <div class="game-hud">
     <div class="battle-hud" aria-label="Match status">
-      <div><span id="lives-label">Village lives</span><strong id="lives">12 / 12</strong><progress id="life-bar" max="12" value="12" aria-label="Village lives"></progress></div>
+      <div><span id="lives-label">Village lives</span><strong id="lives">12 lives</strong><progress id="life-bar" max="12" value="12" aria-label="Village lives"></progress></div>
       <div><span id="wave-label">Wave</span><strong id="wave-number">0 / 15</strong></div>
       <div><span>On the path</span><strong id="enemy-count">0</strong><small id="incoming">0 incoming</small></div>
       <div><span>Defeated / escaped</span><strong id="score">0 / 0</strong></div>

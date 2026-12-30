@@ -230,7 +230,10 @@ test('inactive and eliminated controllers cannot send or keep absent survivors r
   } = fixture(1000, 1);
   execute(model, two.participantId, { type: 'releaseSeat' });
   execute(model, host.participantId, { type: 'startMatch' });
-  assert.equal(execute(model, two.participantId, { type: 'claimSeat', seatId: 2 }).ok, true);
+  assert.equal(
+    execute(model, two.participantId, { type: 'claimSeat', seatId: 2 }).code,
+    'INACTIVE_LANE',
+  );
   assert.equal(execute(model, two.participantId, send).ok, false);
   assert.equal(execute(model, one.participantId, send).ok, true);
   for (let i = 0; i < 200 && model.snapshot().seatLives[0].status !== 'eliminated'; i++)

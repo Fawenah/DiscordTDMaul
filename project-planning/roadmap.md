@@ -148,3 +148,6 @@ Implemented three free rerolls per seat per run, shared by ordinary and boss rew
 
 
 2026-12-30 anti-farming follow-up: implemented one ordinary draft per sent monster type per monster level after20matching deaths, independent by sender. Historical quotas persist through monster upgrades and takeover; old sends retain original-level credit. UI shows per-type current-level progress/earned status; protocol19 and focused checks pass. Next: review ordinary-card pacing with the new progression limits.
+2026-12-30 multiplayer admission follow-up: reproduced solo-start Lane 2 lockout and verified two-browser claims before start. Implemented inactive-lane labels/help, claimed-lane counts, explicit Start solo/partial-roster labels and server rejection of inactive-lane claims. Existing frozen roster/takeover behavior remains. Build,11 focused server checks and2 independent-context browser cases pass; exact results in session-log.md. External multiplayer remains unverified.
+
+2026-12-30 interface simplification: lives text now shows only the current count in the HUD and lane standings. Build/typecheck passes; gameplay rules remain unchanged.

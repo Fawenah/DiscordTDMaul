@@ -45,8 +45,11 @@ test('competitive roster freezes from starting seats; late arrivals only inherit
     execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 37, y: 3 }).code,
     'SPECTATOR',
   );
-  // Taking an unused slot does not enter the frozen competition.
-  assert.equal(execute(model, late.participantId, { type: 'claimSeat', seatId: 1 }).ok, true);
+  // Empty starting lanes cannot be claimed once the roster is frozen.
+  assert.equal(
+    execute(model, late.participantId, { type: 'claimSeat', seatId: 1 }).code,
+    'INACTIVE_LANE',
+  );
   assert.equal(
     execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 19, y: 3 }).ok,
     false,
@@ -66,7 +69,6 @@ test('competitive roster freezes from starting seats; late arrivals only inherit
   const resumed = model.join('Resumed', guest.resumeToken);
   assert.equal(resumed.participantId, guest.participantId);
   assert.equal(execute(model, resumed.participantId, { type: 'releaseSeat' }).ok, true);
-  assert.equal(execute(model, late.participantId, { type: 'releaseSeat' }).ok, true);
   assert.equal(execute(model, late.participantId, { type: 'claimSeat', seatId: 2 }).ok, true);
   assert.deepEqual(model.snapshot().towers[0], tower);
   model.step();

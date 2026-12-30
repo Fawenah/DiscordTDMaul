@@ -363,6 +363,15 @@ export class LobbyModel {
         return fail('INVALID_SEAT', 'That seat is not active.');
       if (seat.status !== 'available')
         return fail('SEAT_UNAVAILABLE', 'That seat is occupied or reserved.');
+      if (
+        this.game.phase !== 'lobby' &&
+        this.game.getState().seatLives.find((lane) => lane.seatId === seat.id)?.status ===
+          'inactive'
+      )
+        return fail(
+          'INACTIVE_LANE',
+          'That lane was empty when this match started. Join before starting the next match, or create a new camp.',
+        );
       this.assignSeat(seat, session.participant);
       this.reconcileHost();
       return ok('Seat claimed. Existing towers and gold are yours to control.');

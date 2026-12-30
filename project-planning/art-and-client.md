@@ -238,3 +238,10 @@ Added a compact Walls-to-tower button next to each non-Wall type's minimum upgra
 ## Per-type card progress - 2026-12-30
 
 Send buttons now show CardN/20 or Card earned at the current monster level; tray summary shows completed quotas out of8send types alongside total sent deaths and pending rewards. Type-specific tooltips include quota state; guide, welcome, reward notices and current docs explain one draft per type/level. Existing sends stay available after their card quota completes. Mobile screenshot inspected with readable wrapped progress and contained tray scrolling. Both built Chrome Village browser cases pass, including19/20without a draft,20thsame-type draft with three choices, earned state after another send, first-kill boss spoils/reroll deadline, spectator controls and390px layout. Exact validation in session log.
+## Multiplayer start and inactive lane clarity - 2026-12-30
+
+Empty post-start Competitive/Village lanes now display Inactive this match with recovery help rather than misleading Available status. Preparation shows claimed-lane count, join-before-start instructions and Start solo/Start with N players when capacity is underfilled. Active Village help explains the locked starting roster. Phase participates in seat render invalidation. Built Chrome independent-context tests verify pre-start Lane 2 admission and reciprocal targets, plus late Lane 2 lockout and released Lane 1 takeover. Screenshot visually inspected; no browser errors. Exact verification in session-log.md.
+
+## Current lives only - 2026-12-30
+
+HUD and lane standings now display the current count as N lives, without the changing maximum. Initial HUD markup and existing browser expectations match; the progress indicator uses current-count accessible value text. No rules or protocol change. Production build/typecheck and focused formatting pass.

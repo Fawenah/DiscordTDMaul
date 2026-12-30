@@ -113,7 +113,7 @@ test('solo wins six automatic waves with upgrades, a boss reward, combat refresh
       towers++;
     }
   }
-  await expect(page.locator('#lives')).not.toHaveText('0 / 12');
+  await expect(page.locator('#lives')).not.toHaveText('0 lives');
   await expect(page.locator('#cell-action')).toBeDisabled();
   await page.screenshot({ path: 'test-results/solo-victory.png', fullPage: true });
   await page.getByRole('button', { name: 'Start rematch' }).click();
@@ -183,15 +183,15 @@ test('an undefended village loses lives and reaches a recoverable defeat screen'
   await page.getByRole('button', { name: 'Start wave 1', exact: true }).click();
   await expect(page.locator('#phase')).toHaveText('Wave in progress');
   await expect(page.locator('#phase')).toHaveText('Between waves', { timeout: 30_000 });
-  await expect(page.locator('#lives')).toHaveText('6 / 12');
+  await expect(page.locator('#lives')).toHaveText('6 lives');
   await expect(page.locator('#wave-number')).toHaveText('2 / 6', { timeout: 15_000 });
   await expect(page.locator('#phase')).toHaveText('Defeat', { timeout: 30_000 });
-  await expect(page.locator('#lives')).toHaveText('0 / 12');
+  await expect(page.locator('#lives')).toHaveText('0 lives');
   await expect(page.locator('#match-notice')).toContainText('fallen');
   await expect(page.locator('#cell-action')).toBeDisabled();
   await page.screenshot({ path: 'test-results/village-defeat.png', fullPage: true });
   await page.getByRole('button', { name: 'Start rematch' }).click();
   await expect(page.locator('#phase')).toHaveText('Preparing');
-  await expect(page.locator('#lives')).toHaveText('12 / 12');
+  await expect(page.locator('#lives')).toHaveText('12 lives');
   await expect(page.locator('#score')).toHaveText('0 / 0');
 });

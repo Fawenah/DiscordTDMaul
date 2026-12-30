@@ -1099,7 +1099,7 @@ function updateLaneScoreboard() {
     line.style.setProperty('--seat-color', seatColor(lane.seatId));
     const label =
       snapshot.seats.find((seat) => seat.id === lane.seatId)?.label ?? `Lane ${lane.seatId + 1}`;
-    line.textContent = `${label}${ownSeat()?.id === lane.seatId ? ' · You' : ''} · ${lane.status === 'inactive' ? 'Inactive' : lane.status === 'eliminated' ? (snapshot.mode === 'village-wars' ? 'Out' : `Out · wave ${lane.eliminatedWave}`) : `${lane.lives}/${lane.maxLives} lives${lane.status === 'waiting' ? ' · Preparing' : ''}`}${snapshot.winnerSeatIds.includes(lane.seatId) ? (snapshot.winnerSeatIds.length > 1 ? ' · Draw' : ' · Winner') : ''}`;
+    line.textContent = `${label}${ownSeat()?.id === lane.seatId ? ' · You' : ''} · ${lane.status === 'inactive' ? 'Inactive' : lane.status === 'eliminated' ? (snapshot.mode === 'village-wars' ? 'Out' : `Out · wave ${lane.eliminatedWave}`) : `${lane.lives} lives${lane.status === 'waiting' ? ' · Preparing' : ''}`}${snapshot.winnerSeatIds.includes(lane.seatId) ? (snapshot.winnerSeatIds.length > 1 ? ' · Draw' : ' · Winner') : ''}`;
     standings.append(line);
   }
 }
@@ -1147,11 +1147,13 @@ function updateUI() {
     `${snapshot.map.name}${snapshot.mode === 'village-wars' ? ' · Village Wars' : snapshot.mode === 'competitive' ? ' · Competitive' : ''}`;
   updateLaneScoreboard();
   el('camp-mode-help').textContent =
-    snapshot.mode === 'village-wars'
-      ? 'Send monsters to the next surviving starting player. Each lane has its own lives. Income is paid every 15 seconds; sending increases future income. Empty starting lanes stay inactive. A replacement inherits the same seat and progression.'
-      : snapshot.mode !== 'team'
-        ? 'Each occupied lane at match start becomes a competitor with its own lives and equal waves. Empty lanes stay inactive. New arrivals can take over an existing competitor’s seat.'
-        : 'New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.';
+    snapshot.mode !== 'team' && snapshot.phase === 'lobby'
+      ? 'Invite friends and have everyone take a lane before starting. Only claimed or reserved lanes enter the match; empty lanes become inactive until the next match.'
+      : snapshot.mode === 'village-wars'
+        ? 'The starting roster is locked. To play with new competitors, create a new camp and have everyone claim a lane before Start match. Send monsters to the next surviving starting player. Each lane has its own lives. Income is paid every 15 seconds; sending increases future income. Empty starting lanes stay inactive. A replacement inherits the same seat and progression.'
+        : snapshot.mode !== 'team'
+          ? 'Each occupied lane at match start becomes a competitor with its own lives and equal waves. Empty lanes stay inactive. New arrivals can take over an existing competitor’s seat.'
+          : 'New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.';
   el('guide-waves').textContent =
     snapshot.mode === 'village-wars'
       ? 'No automatic waves: send monsters to the next surviving player to grow your income, paid every 15 seconds. In multiplayer, each leak transfers one life from the defender to the original living sender, even for bosses. Your own returning sends have no net life cost. Solo sends loop back to you and each leak still costs one life. Leaks relay the creature with its remaining health; eliminated senders cannot gain lives. Defending final hits earn gold. Each monster type grants one card draft per monster level after 20 of your sends of that type are defeated anywhere; the first death of each boss species you sent at each monster level also grants items or evolutions. Boss cooldowns halve after each successful boss send from 60 seconds down to 1 second. Upgrade monsters to raise future send health, speed, traits, price and income; this costs four times your highest current send price and grants no income itself. Upgrading resets boss cooldowns and lets each boss species earn spoils at the new monster level. Rewards queue in order and each has a 30-second choice deadline; missed choices are random. Cards and equipped items that grant wave income instead add to each 15-second payment. Kill-bounty items still reward their equipped towers on final hits. Elimination removes your towers and disables gameplay. Last survivor wins.'
@@ -1209,13 +1211,14 @@ function updateUI() {
     : 'Village lives';
   el('lives').textContent = laneView
     ? ownLives
-      ? `${ownLives.lives} / ${ownLives.maxLives}${ownLives.status === 'eliminated' ? ' · Eliminated' : ownLives.status === 'inactive' ? ' · Inactive' : ''}`
+      ? `${ownLives.lives} lives${ownLives.status === 'eliminated' ? ' · Eliminated' : ownLives.status === 'inactive' ? ' · Inactive' : ''}`
       : `${snapshot.seatLives.filter((entry) => entry.status === 'alive' || entry.status === 'waiting').length} lanes`
-    : `${snapshot.lives} / ${snapshot.maxLives}`;
+    : `${snapshot.lives} lives`;
   el<HTMLProgressElement>('life-bar').hidden = laneView && !ownLives;
   el<HTMLProgressElement>('life-bar').max = ownLives?.maxLives ?? snapshot.maxLives;
   el<HTMLProgressElement>('life-bar').value = ownLives?.lives ?? snapshot.lives;
   el('life-bar').setAttribute('aria-label', laneView ? 'Your lane lives' : 'Village lives');
+  el('life-bar').setAttribute('aria-valuetext', `${ownLives?.lives ?? snapshot.lives} lives`);
   el('wave-label').textContent = snapshot.mode === 'village-wars' ? 'Income in' : 'Wave';
   el('wave-number').textContent =
     snapshot.mode === 'village-wars'
@@ -1261,6 +1264,16 @@ function updateUI() {
   el('incoming').textContent =
     `${snapshot.mode === 'village-wars' ? 'Player sends' : `${snapshot.remainingToSpawn} incoming`}${breaching ? ` · ${breaching} breaching` : ''}`;
   el('score').textContent = `${snapshot.kills} / ${snapshot.leaks}`;
+  const startingPlayers = snapshot.seats.filter((seat) => seat.status !== 'available').length;
+  const emptyStartingLanes = snapshot.mode !== 'team' && startingPlayers < snapshot.activeSeatCount;
+  el('start-match').textContent = emptyStartingLanes
+    ? startingPlayers === 1
+      ? 'Start solo'
+      : 'Start with ' + startingPlayers + ' players'
+    : 'Start match';
+  el('start-match').title = emptyStartingLanes
+    ? 'Only claimed or reserved lanes enter this match. Have your friends take their lanes before starting.'
+    : 'Start with the current players.';
   el('start-match').hidden = snapshot.phase !== 'lobby';
   el<HTMLButtonElement>('start-match').disabled = !usable || !host;
   el('start-wave').hidden =
@@ -1286,7 +1299,12 @@ function updateUI() {
               : snapshot.paused && (snapshot.phase === 'wave' || snapshot.intermissionTicks > 0)
                 ? 'Run paused — a player must take a seat to continue. Combat and reward countdown are frozen.'
                 : snapshot.phase === 'lobby'
-                  ? 'Build your defenses. The seated host starts the match.'
+                  ? emptyStartingLanes
+                    ? startingPlayers +
+                      '/' +
+                      snapshot.activeSeatCount +
+                      ' lanes claimed. Join before starting; empty lanes stay inactive.'
+                    : 'Build your defenses. The seated host starts the match.'
                   : snapshot.phase === 'betweenWaves'
                     ? snapshot.wave === 0
                       ? 'Wave 1 is ready. Any seated player can send it.'
@@ -1315,6 +1333,7 @@ function updateUI() {
   const key = JSON.stringify([
     snapshot.seats,
     snapshot.seatLives,
+    snapshot.phase,
     snapshot.towers.map((t) => [t.id, t.seatId]),
     connected,
     welcome?.participantId,
@@ -1330,6 +1349,10 @@ function updateUI() {
       title.className = 'seat-title';
       title.textContent = `${String(s.id + 1).padStart(2, '0')} · ${s.label}`;
       card.style.setProperty('--seat-color', seatColor(s.id));
+      const inactive =
+        snapshot.mode !== 'team' &&
+        snapshot.phase !== 'lobby' &&
+        snapshot.seatLives.find((lane) => lane.seatId === s.id)?.status === 'inactive';
       const occupant = document.createElement('p');
       occupant.className = 'seat-status';
       const remaining = s.reservedUntil
@@ -1337,7 +1360,9 @@ function updateUI() {
         : 0;
       occupant.textContent =
         s.status === 'available'
-          ? 'Available · inherit this seat'
+          ? inactive
+            ? 'Inactive this match - empty when it started'
+            : 'Available · inherit this seat'
           : s.status === 'reserved'
             ? `${s.occupant} · reserved ${remaining}s`
             : `${s.occupant}${s.controllerId === welcome?.participantId ? ' · you' : ''}`;
@@ -1347,13 +1372,13 @@ function updateUI() {
       card.append(title, occupant, stats);
       if (s.status === 'available') {
         const button = document.createElement('button');
-        button.textContent = `Take ${s.label}`;
-        button.disabled =
-          !connected ||
-          seat !== null ||
-          (snapshot.mode !== 'team' &&
-            snapshot.phase !== 'lobby' &&
-            snapshot.seatLives.find((entry) => entry.seatId === s.id)?.status === 'inactive');
+        button.textContent = inactive ? 'Inactive this match' : `Take ${s.label}`;
+        button.title = inactive
+          ? 'This lane was empty when the match started. Create a new camp and claim lanes before starting, or join the next rematch.'
+          : seat !== null
+            ? 'Release your current seat before taking another.'
+            : 'Take control of this seat.';
+        button.disabled = !connected || seat !== null || inactive;
         button.addEventListener('click', () => send({ type: 'claimSeat', seatId: s.id }));
         card.append(button);
       }

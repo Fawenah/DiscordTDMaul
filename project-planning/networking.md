@@ -154,3 +154,6 @@ Protocol18 adds only convertWalls(towerType); parser rejects Wall/unknown target
 ## Village card quota replication - 2026-12-30
 
 Protocol19 exposes current-level cardRewards entries for every send type and removes aggregate cardProgress. Existing Village root replacement handles the nested state; no extra command/client-supplied progress or transport game rules added. New quota model/codec case proves earned/per-type state patches, reserve/resume/takeover persistence, unchanged offer/deadline after20additional cheap kills, and fresh current-level entries after monster upgrade. Existing strict permissions and actualSDK Village checks pass in the27-case focused batch.
+## Frozen-roster seat admission - 2026-12-30
+
+LobbyModel rejects post-start claims of simulation-inactive lanes with INACTIVE_LANE and an actionable message. This closes ownership without gameplay; simulation retains roster authority. Reserved starting lanes, reconnect, active-lane takeover and pre-start race behavior remain. New lane-admission tests cover both lane modes and rematch admission. Existing Competitive/Village assertions updated to expect rejection. Focused11-case server batch passes, including real SDK Village coverage. No protocol change.
