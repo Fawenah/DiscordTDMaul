@@ -2,7 +2,12 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { request } from 'node:http';
 import { createWorkbenchServer, validateWorkbenchConfig } from '../../scripts/balance-workbench.ts';
-import { getTowerUpgradeCost, type Action } from '@woodland/contracts';
+import {
+  getTowerUpgradeCost,
+  getTowerTypeUpgradeCost,
+  getTowerBuildCost,
+  type Action,
+} from '@woodland/contracts';
 import type { WorkbenchState } from '../../scripts/balance-workbench.ts';
 
 let server: Awaited<ReturnType<typeof createWorkbenchServer>>;
@@ -27,6 +32,7 @@ test('checkpoint config rejects unknown fields, prototype keys, unsupported capa
     { checkpoint: '__proto__' },
     { checkpoint: 'constructor' },
     { activeSeatCount: 9 },
+    { mapId: 'village-wars' },
     { seed: -1 },
     { seed: 1.5 },
     { debug: true },
@@ -164,4 +170,48 @@ test('checkpoint boss metadata survives wave slicing; 4x runs ordinary fixed ste
   await new Promise((resolve) => setTimeout(resolve, 35));
   assert.ok((await state()).snapshot.tick <= tick + 6, 'Paused time caught up.');
   await post('control', { generation: s.generation, type: 'pause', paused: true });
+});
+
+test('workbench bulk action uses exact instance costs and paid minimum-level construction', async () => {
+  const prior = await state();
+  assert.equal(
+    (
+      await post('control', {
+        generation: prior.generation,
+        type: 'reset',
+        config: { ...prior.config, checkpoint: 'opening' },
+      })
+    ).status,
+    200,
+  );
+  const initial = await state();
+  const cost = getTowerTypeUpgradeCost(
+    initial.snapshot.towers.filter((t) => t.seatId === 0),
+    'watchtower',
+    3,
+  )!;
+  const response = await post('action', {
+    generation: initial.generation,
+    seatId: 0,
+    action: { type: 'upgradeTowerType', towerType: 'watchtower', level: 3 },
+  });
+  assert.equal(response.status, 200);
+  const changed = (await response.json()).state as WorkbenchState;
+  assert.equal(changed.snapshot.progression[0].minimumTowerLevels.watchtower, 3);
+  assert.equal(changed.snapshot.seats[0].gold, initial.snapshot.seats[0].gold - cost);
+  const cell = changed.snapshot.map.buildZones[0].tiles.find(
+    ([x, y]) => y > 3 && !changed.snapshot.towers.some((t) => t.x === x && t.y === y),
+  )!;
+  const builtResponse = await post('action', {
+    generation: changed.generation,
+    seatId: 0,
+    action: { type: 'placeTower', towerType: 'watchtower', x: cell[0], y: cell[1] },
+  });
+  assert.equal(builtResponse.status, 200);
+  const built = (await builtResponse.json()).state as WorkbenchState;
+  assert.equal(built.snapshot.towers.at(-1)!.level, 3);
+  assert.equal(
+    built.snapshot.seats[0].gold,
+    changed.snapshot.seats[0].gold - getTowerBuildCost('watchtower', 3),
+  );
 });

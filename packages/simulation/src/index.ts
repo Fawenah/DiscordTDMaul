@@ -59,11 +59,14 @@ export function validateMap(value: unknown): GameMap {
   );
   requireMap(source.schemaVersion === 1, 'schemaVersion must be 1');
   requireMap(
-    source.mode === undefined || source.mode === 'team' || source.mode === 'competitive',
-    'mode must be team or competitive',
+    source.mode === undefined ||
+      source.mode === 'team' ||
+      source.mode === 'competitive' ||
+      source.mode === 'village-wars',
+    'mode must be team, competitive or village-wars',
   );
   const mode = source.mode ?? 'team';
-  requireMap(mode === 'competitive' || source.lanes === undefined, 'team maps cannot define lanes');
+  requireMap(mode !== 'team' || source.lanes === undefined, 'team maps cannot define lanes');
   const id = identifier(source.id, 'id');
   requireMap(
     typeof source.name === 'string' && source.name.trim().length > 0 && source.name.length <= 100,
@@ -201,7 +204,7 @@ export function validateMap(value: unknown): GameMap {
     goals,
   };
   if (source.mode !== undefined) map.mode = mode;
-  if (mode === 'competitive') {
+  if (mode !== 'team') {
     requireMap(
       Array.isArray(source.lanes) && source.lanes.length === zoneCount,
       'competitive maps require one lane per build zone',
@@ -381,6 +384,12 @@ const mapCatalog = [
   validateMap(thinData),
   validateMap(forkData),
   validateMap(laneData),
+  validateMap({
+    ...laneData,
+    id: 'village-wars',
+    name: 'Five Quiet Villages',
+    mode: 'village-wars',
+  }),
 ];
 
 /** Resolve only shipped maps; each room receives its own mutable copy. */

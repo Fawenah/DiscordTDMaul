@@ -226,7 +226,9 @@ export class Board {
       this.seenEvent = snapshot.combatEvents.at(-1)?.id ?? 0;
       this.lastTick = snapshot.tick;
     }
-    const towerKey = snapshot.towers.map((t) => `${t.id}:${t.variant}:${t.item}`).join(',');
+    const towerKey = snapshot.towers
+      .map((t) => `${t.id}:${t.type}:${t.variant}:${t.item}`)
+      .join(',');
     if (towerKey !== this.towerKey) {
       this.towerKey = towerKey;
       const previousTowers = this.towerVisuals;

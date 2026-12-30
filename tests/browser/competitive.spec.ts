@@ -65,19 +65,19 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await rival.getByRole('button', { name: 'Take Lane 5', exact: true }).click();
     await closeDialogs(rival);
     await expect(rival.locator('#toggle-overview')).toBeEnabled();
-    await clickLaneCell(rival, 66, 3, 4);
+    await clickLaneCell(rival, 75, 3, 4);
     await expect(rival.locator('[data-seat="4"] .stats')).toContainText('60 gold');
     await rival.locator('#toggle-overview').click();
     await expect(rival.locator('#toggle-overview')).toHaveText('Focus my zone');
     // Close selected-tower details before using the far corner beneath that overlay.
     await rival.locator('#clear-inspection').click();
     await rival.locator('[data-tower-type="wall"]').click();
-    await clickLaneCell(rival, 71, 14, null);
+    await clickLaneCell(rival, 81, 14, null);
     await expect(rival.locator('[data-seat="4"] .stats')).toContainText('55 gold');
     await rival.locator('#toggle-overview').click();
     await rival.locator('#reset-view').click();
     await rival.locator('#inspect-mode').click();
-    await clickLaneCell(rival, 66, 3, 4);
+    await clickLaneCell(rival, 75, 3, 4);
     await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     // Taking another seat must reframe immediately, then restore the inherited lane.
     await openDialog(rival, 'camp');
@@ -85,19 +85,19 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await rival.getByRole('button', { name: 'Take Lane 3', exact: true }).click();
     await closeDialogs(rival);
     await rival.locator('[data-tower-type="wall"]').click();
-    await clickLaneCell(rival, 33, 14, 2);
+    await clickLaneCell(rival, 37, 14, 2);
     await expect(rival.locator('[data-seat="2"] .stats')).toContainText('75 gold');
     await openDialog(rival, 'camp');
     await rival.locator('#spectate').click();
     await rival.getByRole('button', { name: 'Take Lane 5', exact: true }).click();
     await closeDialogs(rival);
     await rival.locator('#inspect-mode').click();
-    await clickLaneCell(rival, 66, 3, 4);
+    await clickLaneCell(rival, 75, 3, 4);
     await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     await rival.reload();
     await expect(rival.locator('#your-role')).toContainText('Lane 5');
     await rival.locator('#inspect-mode').click();
-    await clickLaneCell(rival, 66, 3, 4);
+    await clickLaneCell(rival, 75, 3, 4);
     await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     await owner.screenshot({ path: 'test-results/five-lanes-camera.png', fullPage: true });
     await owner.locator('#start-match').click();
@@ -112,7 +112,7 @@ test('competitive outer lanes remain clickable and show individual elimination a
     await owner.locator('#inspect-mode').click();
     await clickLaneCell(owner, 1, 14, 0);
     await expect(owner.locator('#tower-inspection')).toContainText('Wall');
-    await clickLaneCell(rival, 66, 3, 4);
+    await clickLaneCell(rival, 75, 3, 4);
     await expect(rival.locator('#tower-inspection')).toContainText('Watchtower');
     expect(errors).toEqual([]);
   } finally {

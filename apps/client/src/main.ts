@@ -1,3 +1,4 @@
+import { initializeTowerTypeUpgrades, updateTowerTypeUpgrades } from './tower-type-upgrades.ts';
 import { Client, type Room } from '@colyseus/sdk';
 import {
   PROTOCOL_VERSION,
@@ -14,6 +15,7 @@ import {
   REWARD_REROLLS_PER_RUN,
   SnapshotReceiver,
   getTowerUpgradeCost,
+  getTowerBuildCost,
   getTowerUpgradePreview,
   getTowerRefund,
   type Tower,
@@ -37,6 +39,11 @@ import { cardTowerPreviews } from './reward-preview.ts';
 import { enemyStatusEffects } from './status-effects.ts';
 import { seatColor } from './seat-colors.ts';
 import { gameMarkup, initializeGameMenus, closeGameMenus } from './game-ui.ts';
+import {
+  initializeVillageSends,
+  updateVillageSends,
+  modeRewardDescription,
+} from './village-wars-ui.ts';
 import { connectionFailure } from './connection-errors.ts';
 import './style.css';
 import './game.css';
@@ -55,7 +62,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
       <form id="join-form" class="join-form">
         <label>Your name<input id="player-name" name="name" maxlength="24" required autocomplete="nickname" placeholder="A woodland wanderer"></label>
         <label>Active seats<select id="capacity"><option value="2">Two friends</option><option value="1">Solo · village glade</option></select></label>
-        <label>Game mode<select id="game-mode"><option value="team">Team · shared village</option><option value="competitive">Competitive · last lane standing</option></select></label>
+        <label>Game mode<select id="game-mode"><option value="team">Team · shared village</option><option value="competitive">Competitive · last lane standing</option><option value="village-wars">Village Wars · send monsters</option></select></label>
         <p id="mode-summary" class="muted"></p>
         <label>Map for new camp<select id="map-select" disabled><option>Loading maps…</option></select></label>
         <p id="map-summary" class="muted" aria-live="polite"></p><button id="retry-maps" type="button" hidden>Reload maps</button>
@@ -64,16 +71,18 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML = `
         <label>Room code<input id="room-input" name="room" maxlength="2048" placeholder="Paste a room code or invitation link" spellcheck="false"></label>
         <button id="join-room" type="button">Join camp</button>
       </form>
-      <p class="notice">Fifteen waves. One shared village. Face bosses at waves 5, 10 and 15, with items or evolutions after the first two. Build winding paths — blocked creatures break through defenses.</p>
+      <p id="welcome-mode-notice" class="notice">Fifteen waves. One shared village. Face bosses at waves 5, 10 and 15, with items or evolutions after the first two. Build winding paths — blocked creatures break through defenses.</p>
     </section>
     ${gameMarkup}
     <div id="status" class="status" role="status" aria-live="polite"></div>
     <section id="recovery" aria-labelledby="recovery-heading" hidden><h2 id="recovery-heading">Back to camp</h2><p id="recovery-message" role="status" aria-live="polite"></p><div class="toolbar"><button id="retry">Retry connection</button><button id="fresh-join">Join as a new spectator</button><button id="new-camp">Choose a new camp</button><button id="refresh-game" hidden>Refresh game</button></div></section>
   </main>
-  <footer>Small beginnings, winding paths.<span>Cooperative defense · v0.2</span></footer>
+  <footer>Small beginnings, winding paths.<span>Multiplayer maze defense · v0.2</span></footer>
 </div>`;
 
 initializeGameMenus();
+initializeVillageSends(send);
+initializeTowerTypeUpgrades(send);
 
 const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 // Original sources are retained privately; runtime WAVs are decoded/level checked.
@@ -224,10 +233,18 @@ function updateMapLegend() {
 function updateMapChoice() {
   const map = availableMaps.find((entry) => entry.id === el<HTMLSelectElement>('map-select').value);
   if (!map) return;
+  el('welcome-mode-notice').textContent =
+    map.mode === 'village-wars'
+      ? 'No automatic waves. Invest in defenses or send monsters to grow income and pressure your next neighbour. Defeated sends earn cards and boss spoils; leaked monsters continue around the surviving villages.'
+      : map.mode === 'competitive'
+        ? 'Separate lanes, equal waves, individual lives. The last starting competitor standing wins; solo continues until elimination.'
+        : 'Fifteen waves. One shared village. Face bosses at waves 5, 10 and 15, with items or evolutions after the first two. Build winding paths — blocked creatures break through defenses.';
   el('mode-summary').textContent =
-    map.mode === 'competitive'
-      ? 'Each occupied lane defends its own lives against equal waves and one boss per lane. Survive longer than your rivals; solo continues until elimination. Empty lanes at match start stay inactive.'
-      : 'The selected player count scales monster numbers and boss health, even with empty seats. Choose more players for a harder solo run.';
+    map.mode === 'village-wars'
+      ? 'Send monsters to the next surviving player and grow your income, paid every 15 seconds. Defend your own lives; the last survivor wins. Solo sends loop back to you. Cards: one draft per type per monster level after 20 defeated sends; each boss species grants spoils once per monster level.'
+      : map.mode === 'competitive'
+        ? 'Each occupied lane defends its own lives against equal waves and one boss per lane. Survive longer than your rivals; solo continues until elimination. Empty lanes at match start stay inactive.'
+        : 'The selected player count scales monster numbers and boss health, even with empty seats. Choose more players for a harder solo run.';
   el('map-summary').textContent =
     `${map.width} × ${map.height} grid · ${map.supportedPlayerCounts.join(' or ')} active players`;
   updateCapacityOptions(el<HTMLSelectElement>('capacity'), map.supportedPlayerCounts);
@@ -359,7 +376,7 @@ function ownSeat() {
   return snapshot?.seats.find((s) => s.controllerId === welcome?.participantId) ?? null;
 }
 function laneCanPlay() {
-  if (!snapshot || snapshot.mode !== 'competitive' || snapshot.phase === 'lobby') return true;
+  if (!snapshot || snapshot.mode === 'team' || snapshot.phase === 'lobby') return true;
   return snapshot.seatLives.find((entry) => entry.seatId === ownSeat()?.id)?.status === 'alive';
 }
 
@@ -472,7 +489,7 @@ function refreshInspection() {
     panel.textContent = inspectedCell
       ? `Cell ${inspectedCell.join(', ')} · ${cellAreaDescription(...inspectedCell)}`
       : 'Hover a tower or inspect a grid cell to see its current effects.';
-    el('sell-mode').textContent = 'Sell · 15 gold';
+    el('sell-mode').textContent = 'Sell tower';
     el('grid-inspection').textContent = panel.textContent;
     return;
   }
@@ -735,13 +752,7 @@ function updateItemStorage() {
         const name = document.createElement('strong');
         name.textContent = `${definition.name} · ${snapshot.seats.find((s) => s.id === progression.seatId)?.label ?? `Seat ${progression.seatId + 1}`}`;
         const description = document.createElement('span');
-        description.textContent =
-          snapshot?.mode === 'competitive'
-            ? definition.description.replace(
-                /shared village lives|shared lives|village lives/gi,
-                'your lane lives',
-              )
-            : definition.description;
+        description.textContent = modeRewardDescription(definition.description, snapshot);
         const hint = document.createElement('small');
         hint.textContent = 'Select, then click a compatible tower';
         button.append(name, description, hint);
@@ -795,6 +806,7 @@ function updateProgression() {
   const progression = snapshot.progression.find((p) => p.seatId === (seat?.id ?? 0));
   const offer = progression?.offer;
   el('reward-panel').dataset.offerId = offer?.id ?? '';
+  el('reward-panel').dataset.expiresAtTick = String(offer?.expiresAtTick ?? '');
   el('reward-panel').dataset.expiresAfterWave = String(offer?.expiresAfterWave ?? '');
   const intermission = snapshot.phase === 'betweenWaves' && snapshot.wave > 0;
   const offerKey = `${snapshot.roomId}:${snapshot.matchId}:${seat?.id ?? 'spectator'}:${offer?.id ?? 'none'}`;
@@ -816,7 +828,11 @@ function updateProgression() {
   el('reward-panel').dataset.displayKey = offerKey;
   el('reward-panel').hidden = !offer || dismissedRewardKey === offerKey;
   el('open-rewards').hidden = !offer;
-  el('open-rewards').textContent = offer ? `Choose reward · wave ${offer.wave}` : 'Choose reward';
+  el('open-rewards').textContent = offer
+    ? snapshot.mode === 'village-wars'
+      ? `Choose reward · ${snapshot.villageWars?.seats.find((s) => s.seatId === (seat?.id ?? 0))?.pendingRewards ?? 1} pending`
+      : `Choose reward · wave ${offer.wave}`
+    : 'Choose reward';
   el('open-rewards').setAttribute('aria-expanded', String(!el('reward-panel').hidden));
   el('wave-timer').hidden = !intermission;
   el('wave-timer').textContent =
@@ -832,6 +848,16 @@ function updateProgression() {
       : progression?.lastReward
         ? `${progression.lastReward.automatic ? 'Randomly selected at deadline' : 'Selected'}: ${progression.lastReward.name}. The next wave begins when the countdown ends.`
         : 'Prepare your defenses for the next wave.';
+  if (snapshot.mode === 'village-wars') {
+    el('reward-countdown').textContent = offer
+      ? `${snapshot.paused ? 'Paused · ' : ''}${(Math.max(0, (offer.expiresAtTick ?? snapshot.tick) - snapshot.tick) * SIMULATION_STEP).toFixed(1)}s to choose`
+      : '';
+    el('reward-notice').textContent = !seat
+      ? 'Spectating the first lane rewards. Each seat chooses its own rewards.'
+      : offer
+        ? `${offer.kind === 'boss' ? 'Your sent boss was defeated: choose spoils.' : '20 of one sent monster type were defeated at the same level: choose a card.'} Choose within 30 seconds; missed choices are random. Queued rewards follow in order. Items go to storage; evolutions lock the other branch. Income bonuses pay every 15 seconds.`
+        : 'Send monsters and defend your lane to earn rewards.';
+  }
   const key = `${snapshot.roomId}:${snapshot.matchId}:${seat?.id ?? 'spectator'}:${offer?.id ?? 'none'}:${offer?.choices.map((choice) => choice.id).join(',')}`;
   if (key !== rewardKey) {
     rewardKey = key;
@@ -856,13 +882,7 @@ function updateProgression() {
       const name = document.createElement('strong');
       name.textContent = definition.name;
       const description = document.createElement('span');
-      description.textContent =
-        snapshot?.mode === 'competitive'
-          ? definition.description.replace(
-              /shared village lives|shared lives|village lives/gi,
-              'your lane lives',
-            )
-          : definition.description;
+      description.textContent = modeRewardDescription(definition.description, snapshot);
       const targetHint = document.createElement('small');
       targetHint.className = 'reward-target-hint';
       targetHint.textContent =
@@ -973,7 +993,11 @@ function updateProgression() {
     button.title = variant
       ? `${VARIANT_DEFINITIONS[variant].description} Applies to existing and future towers of this type.`
       : TOWER_DEFINITIONS[type].description;
-    const stats = buildStats(type, ownProgression);
+    const minimum = ownProgression?.minimumTowerLevels[type] ?? 1;
+    button.querySelector('.tower-price')!.textContent = getTowerBuildCost(type, minimum) + ' gold';
+    button.querySelector('.tower-role')!.textContent =
+      TOWER_DEFINITIONS[type].role + ' - Level ' + minimum;
+    const stats = buildStats(type, ownProgression, minimum);
     const definition = TOWER_DEFINITIONS[type];
     const effect =
       type === 'dew-bell'
@@ -1000,9 +1024,13 @@ function send(action: Action) {
       'placeTower',
       'sellTower',
       'upgradeTower',
+      'upgradeTowerType',
+      'convertWalls',
+      'upgradeMonsters',
       'equipItem',
       'chooseReward',
       'rerollReward',
+      'sendMonster',
     ].includes(action.type) &&
     !laneCanPlay()
   ) {
@@ -1047,7 +1075,11 @@ function competitiveOutcome() {
 function updateLaneScoreboard() {
   if (!snapshot) return;
   const panel = el('lane-scoreboard');
-  panel.hidden = snapshot.mode !== 'competitive';
+  panel.hidden = snapshot.mode === 'team';
+  panel.querySelector('strong')!.textContent =
+    snapshot.mode === 'village-wars'
+      ? 'Village Wars · last village standing'
+      : 'Competitive · last lane standing';
   if (panel.hidden) return;
   const standings = el('lane-standings');
   const key = JSON.stringify([
@@ -1067,7 +1099,7 @@ function updateLaneScoreboard() {
     line.style.setProperty('--seat-color', seatColor(lane.seatId));
     const label =
       snapshot.seats.find((seat) => seat.id === lane.seatId)?.label ?? `Lane ${lane.seatId + 1}`;
-    line.textContent = `${label}${ownSeat()?.id === lane.seatId ? ' · You' : ''} · ${lane.status === 'inactive' ? 'Inactive' : lane.status === 'eliminated' ? `Out · wave ${lane.eliminatedWave}` : `${lane.lives}/${lane.maxLives} lives${lane.status === 'waiting' ? ' · Preparing' : ''}`}${snapshot.winnerSeatIds.includes(lane.seatId) ? (snapshot.winnerSeatIds.length > 1 ? ' · Draw' : ' · Winner') : ''}`;
+    line.textContent = `${label}${ownSeat()?.id === lane.seatId ? ' · You' : ''} · ${lane.status === 'inactive' ? 'Inactive' : lane.status === 'eliminated' ? (snapshot.mode === 'village-wars' ? 'Out' : `Out · wave ${lane.eliminatedWave}`) : `${lane.lives}/${lane.maxLives} lives${lane.status === 'waiting' ? ' · Preparing' : ''}`}${snapshot.winnerSeatIds.includes(lane.seatId) ? (snapshot.winnerSeatIds.length > 1 ? ' · Draw' : ' · Winner') : ''}`;
     standings.append(line);
   }
 }
@@ -1099,28 +1131,33 @@ function updateUI() {
       : mode === 'inspect'
         ? 'Inspect at cell'
         : 'Sell at cell';
-  el('build-mode').textContent = `Build · ${TOWER_DEFINITIONS[selectedTower].cost} gold`;
+  el('build-mode').textContent =
+    `Build · ${getTowerBuildCost(selectedTower, snapshot?.progression.find((p) => p.seatId === seat?.id)?.minimumTowerLevels[selectedTower] ?? 1)} gold`;
   el('tower-description').textContent =
-    `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} New towers start at level 1. Button stats include your cards and evolution, before items or nearby auras.`;
+    `${TOWER_DEFINITIONS[selectedTower].role.toUpperCase()} · ${TOWER_DEFINITIONS[selectedTower].description} New towers start at your chosen minimum level; use the small upgrade button below a tower type to raise its minimum by one level. Button stats include your cards and evolution, before items or nearby auras.`;
   refreshInspection();
   el('recovery').hidden = connected || !recoveryMessage;
   el<HTMLButtonElement>('retry').disabled = connecting;
   if (!snapshot) return;
   el('welcome-screen').hidden = true;
   el('room-screen').hidden = false;
-  el('room-screen').classList.toggle('competitive-mode', snapshot.mode === 'competitive');
+  el('room-screen').classList.toggle('competitive-mode', snapshot.mode !== 'team');
   document.body.classList.add('in-game');
   el('map-name').textContent =
-    `${snapshot.map.name}${snapshot.mode === 'competitive' ? ' · Competitive' : ''}`;
+    `${snapshot.map.name}${snapshot.mode === 'village-wars' ? ' · Village Wars' : snapshot.mode === 'competitive' ? ' · Competitive' : ''}`;
   updateLaneScoreboard();
   el('camp-mode-help').textContent =
-    snapshot.mode === 'competitive'
-      ? 'Each occupied lane at match start becomes a competitor with its own lives and equal waves. Empty lanes stay inactive. New arrivals can take over an existing competitor’s seat.'
-      : 'New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.';
+    snapshot.mode === 'village-wars'
+      ? 'Send monsters to the next surviving starting player. Each lane has its own lives. Income is paid every 15 seconds; sending increases future income. Empty starting lanes stay inactive. A replacement inherits the same seat and progression.'
+      : snapshot.mode !== 'team'
+        ? 'Each occupied lane at match start becomes a competitor with its own lives and equal waves. Empty lanes stay inactive. New arrivals can take over an existing competitor’s seat.'
+        : 'New arrivals spectate until they choose an available seat. The selected player count scales monster numbers and boss health, including empty seats, and locks when the match starts.';
   el('guide-waves').textContent =
-    snapshot.mode === 'competitive'
-      ? 'Defend your lane for as long as possible. Each escape damages only that lane. Waves repeat with increasing difficulty after wave 15; every fifth wave includes one boss per surviving lane. The final surviving competitor wins; solo continues until elimination. Building, rewards and items stop when your lane is eliminated. Later waves begin after ten seconds. Seat takeover preserves the same lane, lives and defenses.'
-      : 'Survive fifteen waves with bosses at 5, 10 and 15. Each escape costs shared village lives. Later waves begin after ten seconds. Choose a card through the end of the following wave; missed choices are random. Blocked creatures quickly destroy towers.';
+    snapshot.mode === 'village-wars'
+      ? 'No automatic waves: send monsters to the next surviving player to grow your income, paid every 15 seconds. In multiplayer, each leak transfers one life from the defender to the original living sender, even for bosses. Your own returning sends have no net life cost. Solo sends loop back to you and each leak still costs one life. Leaks relay the creature with its remaining health; eliminated senders cannot gain lives. Defending final hits earn gold. Each monster type grants one card draft per monster level after 20 of your sends of that type are defeated anywhere; the first death of each boss species you sent at each monster level also grants items or evolutions. Boss cooldowns halve after each successful boss send from 60 seconds down to 1 second. Upgrade monsters to raise future send health, speed, traits, price and income; this costs four times your highest current send price and grants no income itself. Upgrading resets boss cooldowns and lets each boss species earn spoils at the new monster level. Rewards queue in order and each has a 30-second choice deadline; missed choices are random. Cards and equipped items that grant wave income instead add to each 15-second payment. Kill-bounty items still reward their equipped towers on final hits. Elimination removes your towers and disables gameplay. Last survivor wins.'
+      : snapshot.mode !== 'team'
+        ? 'Defend your lane for as long as possible. Each escape damages only that lane. Waves repeat with increasing difficulty after wave 15; every fifth wave includes one boss per surviving lane. The final surviving competitor wins; solo continues until elimination. Building, rewards and items stop when your lane is eliminated. Later waves begin after ten seconds. Seat takeover preserves the same lane, lives and defenses.'
+        : 'Survive fifteen waves with bosses at 5, 10 and 15. Each escape costs shared village lives. Later waves begin after ten seconds. Choose a card through the end of the following wave; missed choices are random. Blocked creatures quickly destroy towers.';
   updateMapLegend();
   el<HTMLInputElement>('cell-x').max = String(snapshot.map.width - 1);
   el<HTMLInputElement>('cell-y').max = String(snapshot.map.height - 1);
@@ -1158,10 +1195,13 @@ function updateUI() {
     victory: 'Victory',
     defeat: 'Defeat',
   };
-  el('phase').textContent = phaseNames[snapshot.phase];
+  el('phase').textContent =
+    snapshot.mode === 'village-wars' && snapshot.phase === 'wave'
+      ? 'Village Wars · live'
+      : phaseNames[snapshot.phase];
   el('phase').dataset.phase = snapshot.phase;
   const ownLives = snapshot.seatLives.find((entry) => entry.seatId === seat?.id);
-  const laneView = snapshot.mode === 'competitive';
+  const laneView = snapshot.mode !== 'team';
   el('lives-label').textContent = laneView
     ? seat
       ? 'Your lane lives'
@@ -1176,10 +1216,16 @@ function updateUI() {
   el<HTMLProgressElement>('life-bar').max = ownLives?.maxLives ?? snapshot.maxLives;
   el<HTMLProgressElement>('life-bar').value = ownLives?.lives ?? snapshot.lives;
   el('life-bar').setAttribute('aria-label', laneView ? 'Your lane lives' : 'Village lives');
+  el('wave-label').textContent = snapshot.mode === 'village-wars' ? 'Income in' : 'Wave';
   el('wave-number').textContent =
-    snapshot.totalWaves === 0
-      ? `${snapshot.wave} · Endless`
-      : `${snapshot.wave} / ${snapshot.totalWaves}`;
+    snapshot.mode === 'village-wars'
+      ? `${snapshot.paused ? 'Paused · ' : ''}${((snapshot.villageWars?.incomeTicks ?? 0) * SIMULATION_STEP).toFixed(1)}s`
+      : snapshot.totalWaves === 0
+        ? `${snapshot.wave} · Endless`
+        : `${snapshot.wave} / ${snapshot.totalWaves}`;
+  el('open-encounter').hidden = snapshot.mode === 'village-wars';
+  updateVillageSends(snapshot, seat?.id ?? null, !!playable);
+  updateTowerTypeUpgrades(snapshot, seat?.id ?? null, !!playable);
   const info = snapshot.waveInfo;
   el('open-encounter').textContent = info ? `${info.theme} · Wave briefing` : 'Wave briefing';
   el('open-encounter').title = info
@@ -1213,11 +1259,12 @@ function updateUI() {
   el('enemy-count').textContent = String(snapshot.enemies.length);
   const breaching = snapshot.enemies.filter((e) => e.state === 'attacking').length;
   el('incoming').textContent =
-    `${snapshot.remainingToSpawn} incoming${breaching ? ` · ${breaching} breaching` : ''}`;
+    `${snapshot.mode === 'village-wars' ? 'Player sends' : `${snapshot.remainingToSpawn} incoming`}${breaching ? ` · ${breaching} breaching` : ''}`;
   el('score').textContent = `${snapshot.kills} / ${snapshot.leaks}`;
   el('start-match').hidden = snapshot.phase !== 'lobby';
   el<HTMLButtonElement>('start-match').disabled = !usable || !host;
-  el('start-wave').hidden = snapshot.phase !== 'betweenWaves' || snapshot.wave > 0;
+  el('start-wave').hidden =
+    snapshot.mode === 'village-wars' || snapshot.phase !== 'betweenWaves' || snapshot.wave > 0;
   el<HTMLButtonElement>('start-wave').disabled = !usable || !!snapshot.simulationError;
   el('start-wave').textContent = `Start wave ${snapshot.wave + 1}`;
   el('rematch').hidden = !terminal;
@@ -1228,9 +1275,9 @@ function updateUI() {
       ? stopped && ['camp-gone', 'shutdown'].includes(recoveryKind)
         ? 'This camp has ended. Choose a new camp to play again.'
         : 'Disconnected. Reconnect to continue controlling your seat.'
-      : snapshot.mode === 'competitive' && terminal
+      : snapshot.mode !== 'team' && terminal
         ? competitiveOutcome() + ' The seated host can start a rematch.'
-        : snapshot.mode === 'competitive' && seat && !laneCanPlay() && snapshot.phase !== 'lobby'
+        : snapshot.mode !== 'team' && seat && !laneCanPlay() && snapshot.phase !== 'lobby'
           ? 'Your lane is eliminated or inactive. Watch the remaining competitors or release your seat.'
           : snapshot.phase === 'victory'
             ? 'The village is safe. All waves defeated. The seated host can start a rematch.'
@@ -1244,9 +1291,11 @@ function updateUI() {
                     ? snapshot.wave === 0
                       ? 'Wave 1 is ready. Any seated player can send it.'
                       : `Wave ${snapshot.wave + 1} starts automatically after the reward countdown.`
-                    : snapshot.wave % 5 === 0
-                      ? 'Boss wave! Defeat the woodland guardian for an item or a permanent tower evolution.'
-                      : 'Creatures are on the path. Keep a route open, or prepare for a breach.');
+                    : snapshot.mode === 'village-wars'
+                      ? 'Send monsters to grow income. Cards: one draft per type per monster level after 20 kills; each boss species grants spoils once per monster level. Keep defending your lane.'
+                      : snapshot.wave % 5 === 0
+                        ? 'Boss wave! Defeat the woodland guardian for an item or a permanent tower evolution.'
+                        : 'Creatures are on the path. Keep a route open, or prepare for a breach.');
   if (el('match-notice').textContent !== notice) el('match-notice').textContent = notice;
   el('match-notice').classList.toggle(
     'error',
@@ -1302,7 +1351,7 @@ function updateUI() {
         button.disabled =
           !connected ||
           seat !== null ||
-          (snapshot.mode === 'competitive' &&
+          (snapshot.mode !== 'team' &&
             snapshot.phase !== 'lobby' &&
             snapshot.seatLives.find((entry) => entry.seatId === s.id)?.status === 'inactive');
         button.addEventListener('click', () => send({ type: 'claimSeat', seatId: s.id }));

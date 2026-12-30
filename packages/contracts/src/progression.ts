@@ -234,6 +234,8 @@ export type RewardChoice =
   | { id: string; kind: 'item'; itemId: ItemId }
   | { id: string; kind: 'variant'; variantId: VariantId };
 export interface RewardOffer {
+  /** Village Wars uses simulation time instead of a wave deadline. */
+  expiresAtTick?: number;
   id: string;
   wave: number;
   kind: 'cards' | 'boss';
@@ -245,6 +247,7 @@ export interface StoredItem {
   itemId: ItemId;
 }
 export interface SeatProgression {
+  minimumTowerLevels: Partial<Record<TowerType, number>>;
   rerollsRemaining: number;
   seatId: number;
   cards: Partial<Record<CardId, number>>;

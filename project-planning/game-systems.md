@@ -214,3 +214,52 @@ Expanded Five Quiet Valleys to7x15buildcells per seat(105each), total73x19. Spaw
 ## Opening-wave easing - 2026-12-28
 
 Adjusted firstfive from feedback: health22/26/30/24/36, wave4 spawning0.7s ratherthan0.5, firstboss250. Armor creates a bigger direct-damage spike than baseHP suggests; preserved its trait and reduced its introductorywave HP. Added a focused wave4 test with190gold mixedbuild, budget derived from firstthree normalwave payouts, no card/item/evolution assistance. Clears all12 in LongGlade and a competitive lane; previous identical competitivebuild leaked12 and prior LongGlade layout11. Normal80gold wave1 and laterendlessboundary still pass. No changesafterwave5. Broader build/multiplayer balance remains playtestwork.
+
+
+## Village Wars continuous sending rules - 2026-12-28
+
+Implemented simulation-owned Village Wars on the shared isolated-lane schema. Match start freezes a sorted occupied/reserved roster and enters continuous wave phase with wave zero; there are no scheduled spawns, wave rewards or wave completion. Seats start with normal 80 gold (test overrides supported), receive base income 10 every 300 simulation steps, and add existing wave-income cards/equipped items to each payment. Successful catalogue sends charge once, immediately grow income and spawn into the next living lane; normal sends wait two ticks, bosses share a 1200-tick per-seat cooldown, and a global 600-enemy cap rejects without charging. Gold and effective income saturate at one billion.
+
+Leaks cost one individual life including bosses. The same enemy identity and immutable original sender travel around the surviving roster, including returning to the sender and solo self-relays. Remaining health persists; movement, target, attack readiness and burn/chill/freeze state reset. Eliminations remove towers, equipment storage, ground effects, tower/send cooldowns and offers, and reroute every surviving enemy in that lane, including enemies processed earlier in that same step. Relayed enemies never move again in that step. Last survivor wins only when the initial roster had multiple seats; solo continues until zero lives. Controller pause remains external: clocks advance only on simulation steps.
+
+Every twentieth sent creature killed anywhere gives its living sender an ordinary draft; a boss death additionally gives that sender boss spoils. Defender final-hit gold remains unchanged. FIFO rewards use existing live-tower eligibility, guaranteed eligible evolutions, item storage and three shared rerolls. Each displayed offer has its own 600-tick deadline, preserved by rerolls; choice or random timeout immediately advances the queue. At most 128 waiting rewards plus one visible reward are retained; saturation automatically awards the oldest visible draft before accepting the next earned reward. The 3000-kill checkpoint verifies all 150 ordinary rewards are ultimately awarded, with no overwrite/drop. Other modes expose null Village state and reject send commands.
+
+Verified: `npx tsx --test packages/simulation/test/village-wars.test.ts packages/simulation/test/competitive.test.ts` ? 16/16 pass (nine Village checks plus seven existing competitive checks, ~0.48 seconds). `npx tsx --test --test-name-pattern "Rapid Fire|Ember Watchtower|Frost splash|Fire Bell retains|Ice Bell|War Chime|Bounty Chime" packages/simulation/test/abilities.test.ts` ? 7/7 pass (~1.07 seconds). `npm run typecheck` passes. Changed simulation/tests formatted with Prettier.
+
+An exploratory full abilities-file run passed ten cases and failed three historical cases: orphaned-burn final-hit timeout, legendary bounty 202 versus expected 101, and banner bounty 300 versus expected 150. All three reproduce unchanged against a temporary copy of HEAD GameSimulation; baseline copies were removed and unrelated expectations retained. No full match, balance run, or remote multiplayer test performed. Network/controller pause and browser validation remain overseer/network/client integration work.
+
+
+Overseer integration follow-up: terminal Village outcomes now clear waiting reward queues as well as visible offers, and inactive/eliminated seats report zero effective income. Added a public-command regression with the20thsentboss earning both drafts, then a later leak ending the match while spoils are waiting. Village rules now10/10; combined npm run test:village19/19. Four integrated browser scenarios and17focused competitive/codec checks pass. Values remain initial tuning rather than multiplayer balance evidence.
+
+
+## Nine-column lane areas - 2026-12-30
+
+Implemented the requested two-column expansion for every lane: 9x15 build areas (135 cells each) on an 83x19 board. Nine-column separators remain; spawn/goal use the fifth column. Shared Village Wars geometry inherits the expansion. Updated map, camera and Village catalogue expectations plus server/browser fixture coordinates for the shifted lanes. Tests and simulations were not run at user request; balance and interactive verification of the wider layout remain unverified. Next: review in a newly created camp after server restart.
+
+
+## Village Wars life stealing - 2026-12-30
+
+Implemented multiplayer leak transfers from the defender to the original living sender, before elimination is resolved. Actual lost lives are credited, including the final life and boss leaks. Starting roster determines multiplayer; empty seats and controller disconnects do not change it. Self-returning creatures have no net life effect. Eliminated sources cannot revive; their remaining creatures still damage defenders. Gains can exceed starting life totals, with maxLives raised to the new high-water mark. Solo retains ordinary/boss one-life loss and defeat at zero.
+
+Added four focused regressions for ordinary/boss multi-lane transfers and self returns, two-player final-life victory credit, eliminated-source denial, and a solo roster with empty extra seats. npm run test:village passes 23/23; the earlier Village/competitive batch passed 20/20 before the final two-player regression was added. Production build/typecheck passes. No browser/full-match/balance replay. Next: review life-stealing pressure with players.
+
+
+## Monster levels and type-wide tower levels - 2026-12-30
+
+Implemented both progression systems in GameSimulation with shared pure pricing/scaling helpers. Village upgrades cost4x highest current send price and grant no income; only future own sends use the new level. Base HP doubles; prices/income1.5x with rounding; speed1.05x and existing traits1.1x with documented caps. Old sends retain level/stats through relays. Successive boss sends halve the shared cooldown to1second; paid monster level resets availability/count. Boss spoils are first death per sender/species/send-level, including delayed old kills, while every kill still counts for ordinary cards.
+
+All modes support atomic upgradeTowerType to an integer target above the seat's minimum, charging the exact sum of individual purchases for below-target towers. Higher towers, other types/seats and current health stay unchanged. Future builds pay base plus all minimum-level spending; refunds include it. No matching towers defers all cost to construction. Existing caps/level20 and individual controls remain. New per-seat state resets on rematch and is inherited by transport takeover.
+
+Ten new simulation regressions cover economy/income, actual armor in combat, old/new sends and relay identity, cooldown sequence and failure invariance, boss species/send-level claims, mode/inactive/reset rejection, all-mode mixed-level tower purchase equivalence, affordability/validation atomicity, paid future builds/refunds/preview stats, no repair under breach and eliminated-seat denial. Integrated focused batch57/57 passed; exact command and browser evidence in session log. No full match or late-game balance/performance claim.
+
+
+## In-place Wall batch conversion - 2026-12-30
+
+GameSimulation.convertWalls converts the complete current own Wall batch to one target type atomically. Use current target minimum level and evolution; charge full target construction/paid levels minus each Wall's ordinary refund. Converted tower upgradeGold stores the full target level spending for future sales. Reject invalid/Wall targets, empty batches, invalid/inactive/eliminated/terminal seats and insufficient funds without partial changes. Preserve IDs, cells and health; occupancy and breach target identity stay valid through full blockades. Add target build history and refresh pending offers once after the batch. Future Wall construction stays ordinary. Optional balance diagnostics update the registered type for the retained IDs. Five new rules cases cover all modes, the requested4+4batches, all4destination types and minimum/refund accounting, failure atomicity, live breach damage/target continuity and inactive/eliminated denial. Exact integrated verification in session log.
+
+
+## One ordinary draft per type and level - 2026-12-30
+
+Implemented bounded per-seat maps keyed by send-time monster level and species. Increment matching attributed deaths up to20, queue one ordinary draft at the threshold, and never increment/award that key again. Total sentKilled still records all actual kills. New levels naturally have fresh keys; delayed old sends complete only old progress. Existing boss-spoils quotas and FIFO/reroll/deadline logic remain independent. Reset clears maps; eliminated sources cannot accrue progress through existing active-seat guard.
+
+Three new deterministic rules cases prove distinct types/senders,19+19mixed kills producing no draft, first20and further40same-type cap, new-level eligibility with delayed old20th/21stkills, and rematch reset. Replaced the obsolete3000Leafling/150draft expectation with3000Leafling/one-draft anti-farming coverage. Existing FIFO and terminal fixtures now earn20Leafling kills before a separate boss death. Income-card test samples fresh seeded runs instead of depending on repeatable cheap drafts. New model/codec quota case covers resume/takeover and new-level state; integrated npm run test:village passes27/27. Exact checks in session log.

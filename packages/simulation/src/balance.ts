@@ -48,6 +48,8 @@ export class BalanceRecorder {
       return;
     }
     this.identities.set(towerId, { seatId, type, live: true });
+    const existing = this.towerIndex.get(towerId);
+    if (existing) existing.type = type;
     if (this.current && !this.current.completed) this.tower(towerId);
   }
   remove(towerId: string) {

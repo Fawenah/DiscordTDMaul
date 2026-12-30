@@ -43,14 +43,14 @@ export class AudioCuePlanner {
     const ownershipGain = (owner: number | null): number => {
       if (seatId === null) return 0.3;
       if (owner === seatId) return 1;
-      return state.mode === 'competitive' ? 0 : 0.25;
+      return state.mode !== 'team' ? 0 : 0.25;
     };
     const ownerAt = (x: number, y: number): number | null => {
       const zone = state.map.buildZones.find((zone) =>
         zone.tiles.some((tile) => tile[0] === Math.round(x) && tile[1] === Math.round(y)),
       );
       if (zone) return zone.seatId;
-      if (state.mode !== 'competitive') return null;
+      if (state.mode === 'team') return null;
       // Isolated vertical lanes include spawn/goal approaches outside build cells.
       const lane = state.map.lanes?.reduce<{ seatId: number; distance: number } | null>(
         (best, lane) => {

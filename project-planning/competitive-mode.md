@@ -4,7 +4,7 @@ Choose Competitive when creating a camp. Mode belongs to the selected map and re
 
 ## Five Quiet Valleys
 
-The example `five-lanes` map supports one through five selected seats on a 73×19 board. Each lane contains an exact 7×15 buildable rectangle (105 cells), with a spawn apron above and a goal apron below. Both markers align with the fourth, central column of their lane. Nine uninterrupted wall columns separate lanes. The closest cells in adjacent lanes are ten cells apart, beyond the maximum tower range of eight. Server-side lane restrictions also isolate direct attacks, splash, slows, freezes, burns and ground fire.
+The example `five-lanes` map supports one through five selected seats on a 83×19 board. Each lane contains an exact 9×15 buildable rectangle (135 cells), with a spawn apron above and a goal apron below. Both markers align with the fifth, central column of their lane. Nine uninterrupted wall columns separate lanes. The closest cells in adjacent lanes are ten cells apart, beyond the maximum tower range of eight. Server-side lane restrictions also isolate direct attacks, splash, slows, freezes, burns and ground fire.
 
 Competitive JSON adds `mode: "competitive"` and `lanes: [{ seatId, spawnId, goalId }]` to the existing version-1 map format. Every build zone has exactly one unique spawn/goal pair. Validation requires disconnected lanes, reachable own build tiles and goal, and a route that cannot bypass the own build zone. Existing team maps need no changes. The spreadsheet converter still produces team maps; competitive lane metadata currently needs to be added to JSON explicitly.
 

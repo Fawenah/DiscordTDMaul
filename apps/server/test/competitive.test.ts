@@ -42,20 +42,20 @@ test('competitive roster freezes from starting seats; late arrivals only inherit
   assert.equal(state.remainingToSpawn, 2);
   const late = model.join('Late');
   assert.equal(
-    execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 33, y: 3 }).code,
+    execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 37, y: 3 }).code,
     'SPECTATOR',
   );
   // Taking an unused slot does not enter the frozen competition.
   assert.equal(execute(model, late.participantId, { type: 'claimSeat', seatId: 1 }).ok, true);
   assert.equal(
-    execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 17, y: 3 }).ok,
+    execute(model, late.participantId, { type: 'placeTower', towerType: 'wall', x: 19, y: 3 }).ok,
     false,
   );
   assert.equal(
     execute(model, guest.participantId, {
       type: 'placeTower',
       towerType: 'watchtower',
-      x: 33,
+      x: 37,
       y: 3,
     }).ok,
     true,
@@ -99,8 +99,8 @@ test('eliminated controllers cannot keep disconnected survivors running or mutat
   const survivorA = model.join('Survives A');
   const survivorB = model.join('Survives B');
   for (const [player, seatId, x] of [
-    [survivorA, 1, 17],
-    [survivorB, 2, 33],
+    [survivorA, 1, 19],
+    [survivorB, 2, 37],
   ] as const) {
     assert.equal(execute(model, player.participantId, { type: 'claimSeat', seatId }).ok, true);
     assert.equal(

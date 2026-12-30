@@ -24,7 +24,7 @@ export const TOWER_DEFINITIONS: Readonly<Record<TowerType, Readonly<TowerDefinit
   wall: {
     name: 'Wall',
     role: 'blocker',
-    cost: 5,
+    cost: 3,
     health: 100,
     range: 0,
     damage: 0,
@@ -39,7 +39,7 @@ export const TOWER_DEFINITIONS: Readonly<Record<TowerType, Readonly<TowerDefinit
   watchtower: {
     name: 'Watchtower',
     role: 'attack',
-    cost: 20,
+    cost: 10,
     health: 100,
     range: 3.2,
     damage: 7,
@@ -53,7 +53,7 @@ export const TOWER_DEFINITIONS: Readonly<Record<TowerType, Readonly<TowerDefinit
   'stone-lobber': {
     name: 'Stone lobber',
     role: 'attack',
-    cost: 35,
+    cost: 25,
     health: 100,
     range: 3.5,
     damage: 10,
@@ -67,7 +67,7 @@ export const TOWER_DEFINITIONS: Readonly<Record<TowerType, Readonly<TowerDefinit
   'dew-bell': {
     name: 'Dew bell',
     role: 'effect',
-    cost: 25,
+    cost: 15,
     health: 100,
     range: 2.5,
     damage: 0,
@@ -82,7 +82,7 @@ export const TOWER_DEFINITIONS: Readonly<Record<TowerType, Readonly<TowerDefinit
   'wind-chime': {
     name: 'Wind chime',
     role: 'aura',
-    cost: 30,
+    cost: 20,
     health: 100,
     range: 2.5,
     damage: 0,

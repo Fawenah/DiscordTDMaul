@@ -23,6 +23,7 @@ export type StateMessage =
 
 // Only known schema fields are copied. There are no arbitrary paths or dynamic setters.
 const rootKeys = [
+  'villageWars',
   'mode',
   'seatLives',
   'winnerSeatIds',
@@ -54,6 +55,8 @@ const rootKeys = [
   'runSeed',
 ] as const satisfies readonly (keyof RootState)[];
 const enemyKeys = [
+  'senderSeatId',
+  'monsterLevel',
   'species',
   'goalId',
   'kind',

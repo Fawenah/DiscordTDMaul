@@ -31,6 +31,7 @@ export function cardTowerPreviews(
   const upgraded: SeatProgression = {
     rerollsRemaining: REWARD_REROLLS_PER_RUN,
     seatId,
+    minimumTowerLevels: {},
     builtTypes: [],
     paths: {},
     offer: null,

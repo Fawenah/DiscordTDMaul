@@ -131,3 +131,26 @@ Simulation owns competitive rules. LobbyModel passes occupied/reserved seatIDs o
 ## Reward rerolls - 2026-12-28
 
 Protocol15 adds strict rerollReward payload with only type+boundedofferId. Existing seat-controller routing delegates all budget/eligibility/deadline logic to simulation; clients cannot forge remainingcount/choices/seat. Three focused server checks pass: strictpayload and spectator/foreign/stale denial, replay-once spending, one shared3use card/boss budget, rematchreset, refresh/takeover and JSON patch reconstruction of newbudget/replacementoffer. Existing progression root deltas carry the field; no extra per-entity codec change required.
+
+## Village Wars command adapter and replication - 2026-12-28
+
+Implemented protocol 16 sendMonster parsing with exactly type and a known monsterType; client source, target, cost, income, health, speed and stats fields reject. Existing current-controller authorization and session replay protection route the derived seat ID to GameSimulation. Village Wars uses Lane labels. Simulation retains all target, roster, income, cooldown, reward, elimination and phase rules; the transport continues passing occupied/reserved start seats and consulting isSeatActive for pause.
+
+Verified: npx tsx --test apps/server/test/village-wars.test.ts tests/unit/village-stream.test.ts passed 7/7 in 1.818 seconds. Coverage includes malicious payloads/current protocol; spectators, inactive/eliminated seats, wrong mode/phase, funds, normal/boss cooldown; replay-once charge/income; reserved roster admission; disconnected sender kill credit/reward deadline; exact income/cooldown/reward inheritance on resume and released-seat takeover; no-alive-controller pause. Real SDK check uses two controllers plus a late spectator and reconstructs source attribution, lane goal, gold and income from the stream. Dedicated JSON-wire codec fixture covers income clocks, boss cooldown, pending rewards, tick deadlines, sender field changes, relay goal changes, late full state and reset.
+
+Additional bounded regression: npx tsx --test apps/server/test/model.test.ts apps/server/test/competitive.test.ts passed 12/14 in 0.230 seconds; both competitive checks passed. The two failures are the historical selected-player-scaling timing fixtures at model.test.ts lines 240 and 302, already recorded in session-log.md under the 2026-12-28 balance pass: they expect old two-seat wave completion timing/counts. They remain unchanged. No full match, external-network test or deployment performed. Next: integrated client/system build and bounded browser acceptance by overseer.
+
+
+## Protocol17 upgrade intentions - 2026-12-30
+
+Strict upgradeMonsters(type only) and upgradeTowerType(type,towerType,level2..20) parsing reject client cost/income/seat/stats and unsupported Walls/types/levels. LobbyModel only derives the controlled seat and routes actions to simulation; existing session deduplication remains. Sent enemy monsterLevel is allowlisted in entity deltas; existing progression and Village roots carry level/minimum/cooldown/spoils state. Four new model/codec checks cover shape, spectator rejection, exact once-only payment, affordability, old/new send levels, reset cooldown patches, resume and takeover. Existing real-SDK Village/recovery/stream checks passed in the57-case integration batch. No durable storage or publication.
+
+
+## Wall conversion intent - 2026-12-30
+
+Protocol18 adds only convertWalls(towerType); parser rejects Wall/unknown targets and client prices/refunds/levels/seat IDs/tower lists/stats. Existing controlled-seat authorization and deduplication route to simulation. Three focused model/codec cases cover spectator and foreign-seat isolation, one-time spending, replay after building a fresh Wall batch, new-command second destination, type/level/stat patches, resume/takeover and insufficient-funds atomicity. Existing tower entity type field already carries conversions; no extra replicated field or transport game rule added.
+
+
+## Village card quota replication - 2026-12-30
+
+Protocol19 exposes current-level cardRewards entries for every send type and removes aggregate cardProgress. Existing Village root replacement handles the nested state; no extra command/client-supplied progress or transport game rules added. New quota model/codec case proves earned/per-type state patches, reserve/resume/takeover persistence, unchanged offer/deadline after20additional cheap kills, and fresh current-level entries after monster upgrade. Existing strict permissions and actualSDK Village checks pass in the27-case focused batch.

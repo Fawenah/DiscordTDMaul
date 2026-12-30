@@ -193,3 +193,48 @@ Board now centers and fits the controlled seat's zone using cell bounds plus com
 Four user-provided original WAV/DAT pairs were found in art-source, with the audio subfolder initially empty. Audio delegate preserved sources and prepared runtime WAV copies with conservative silence trimming, 3/15ms fades and matched -10dBFS peaks. Runtime files total 496132 bytes; PCM level/duration checks and real browser decoding/playback-start checks pass. DAT files stay outside public assets and are ignored by Git. Sound preferences now control actual runtime effects. No audible review is claimed because audio input is unavailable to this model; human mix feedback remains useful. Mapping and measurements are in art-source/audio/README.md.
 
 Ten focused camera/audio checks passed. Browser checks passed for actual WAV loading/decoding/playback/mute/preferences (9.9s), prior boss item click/sale flow (14.5s), expanded competitive focus/overview/seat changes/refresh/terminal inspection (13.8s), and desktop/390px menus/layout (12.4s). Final competitive screenshot inspected: own lane centered with same angle, adjacent context may remain visible in wide screens. Production build/typecheck passed. No broad simulation or density rerun for this framing/audio increment. Exact commands and setup issues are in session-log.md.
+
+## Village Wars client interface - 2026-12-28
+
+Implemented the third camp mode with map filtering and send/economy/reward guidance. Village Wars uses individual lane lives, standings and mutation permissions, while replacing wave controls/briefing with an authoritative income countdown. An initially expanded, collapsible send tray keeps all eight monster buttons directly available in a horizontally scrolling row, with cost, permanent income gain and species traits. It displays the server-selected target, income/payment timer, shared boss cooldown, sent-kill card progress and pending reward count. Spectators, inactive/eliminated lanes, disconnected/paused/finished matches, insufficient gold and boss cooldown disable sending. The client submits only the monster type.
+
+Rewards retain the existing offer UI and shared reroll guards. Village Wars shows remaining authoritative ticks as seconds, pending reward count and the sent-kill/boss source instead of wave deadlines. Lane-life and 15-second income descriptions adapt existing card/item text without changing catalogue rules. Existing build, inspection, inventory, camera and audio workflows are preserved.
+
+Verified TypeScript check (`npm run typecheck`) after formatting the five changed/new client and browser files. Added focused real-server `tests/browser/village-wars.spec.ts` covering mode/map creation, two-seat targeting, initial income/timer, send cost/income/progress, spectator controls and 390px contained scrolling/board height. Browser execution awaits the integrated systems/server build; no full match or remote playtest is claimed. Overseer owns integrated build and final runnable/browser checks.
+
+Village Wars follow-up: added a second focused real-server browser case using explicit fast-combat test options (1000 starting gold, high Watchtower damage/range and minimum attack interval). It builds source evolution prerequisites and a rival defender through Grid tools, sends a boss, checks sent-kill attribution/boss item-and-evolution choices/seconds deadline/shared cooldown, rerolls without deadline movement, selects the evolution, then sends 19 paced ordinary monsters to check the 20-kill ordinary-card threshold and selection. Formatting and TypeScript pass; browser execution remains assigned to the overseer.
+
+
+Village Wars integration verified by overseer: built Chrome creation/send/per-seat target and390px containment passed; desktop/mobile screenshots inspected. A second real-server case passed26.5seconds with source-owned boss spoils, guaranteed evolution, preserved reroll tickdeadline/sharedcooldown and19additional sent deaths producing the ordinary20-killcard. Existing Competitive outer-lane/seat changes/winner and Team card UI checkpoints also pass. Mode-specific welcome notice replaces the old universal wave description, and guide text distinguishes per-period income cards from equipped-tower kill items. An integration encoding error was corrected and the build/Village browser checks repeated. Exact checks and historical unrelated test failures are in session-log.md. Prices/pressure remain preliminary.
+
+
+## Village Wars life stealing guide - 2026-12-30
+
+Updated the in-game guide to explain original-sender multiplayer life stealing, self-returning sends, solo life loss and eliminated-source denial. Existing authoritative seatLives replication and HUD render the new totals; simulation raises maxLives when gains exceed it. Production build/typecheck passes. No browser replay for this text and server-rules change.
+
+
+## Monster and tower type upgrade controls - 2026-12-30
+
+Village tray now shows own monster level and exact upgrade price, and scaled send prices/income/HP/speed plus trait tooltips and per-species current-level spoils status. Upgrade help states no income on purchase, future sends only and cooldown/spoils reset. Boss indicator shows remaining cooldown or duration after the next boss. Buttons follow current seat/phase/pause/funds.
+
+Run upgrades contains a target-level picker and total upgrade price for each non-Wall tower type in all modes, with current minimum, affected tower count and full future construction cost. Selection remains stable across snapshots. Target increase upgrades all eligible owned instances through server action; buttons honor permissions and funds. Shared price helpers update dock build prices and minimum-level stats. Card previews retain level1 values; inspection retains individual upgrades and actual sale quotes. Added menu feedback for rejected purchases and replaced stale default sale15gold text with Sell tower. Guide and welcome descriptions now explain per-species/per-level spoils.
+
+Four distinct built Chrome cases passed: bulk purchase/future build/inspect/refresh in Team, Competitive and Village, plus Village monster level/cooldown reset/scaled prices/unchanged upgrade income, spectator denial and390px layouts. Mobile screenshots were inspected; board remains usable and page has no overflow. A first30second Village browser timeout passed in10.6seconds when isolated with trace; final retest result recorded in session log. Broader gameplay/balance and physical-device review remain outstanding.
+
+
+Final UI follow-up: corrected the new browser test to await the actual room invitation and spectator panel before proceeding, resolving its asynchronous creation race. Final built Chrome four-case upgrade-controls file passes4/4 in53.9seconds, including all three game modes and the monster/mobile case9.8seconds. Exact failure/retest history is in session-log.md.
+
+
+## Minimum upgrades in the tower picker - 2026-12-30
+
+Implemented compact standalone buttons below each non-Wall tower button, displaying next minimum level and exact aggregate cost (for example, up arrow Lv2 /20g). Clicking uses minimum+1 and preserves selected build type. Prices and affordability update from snapshots; spectators/eliminated/terminal seats and maximum level disable the button. Tooltip includes affected count and future full build cost; accessible label names the tower type, next level and price. Removed target selectors, old Run upgrades section and its unused CSS. Each tile and upgrade share a column in existing horizontal narrow-screen scrolling. Guide/README/current workbench note updated. Protocol and simulation rules remain unchanged. Exact build/browser checks in session-log.md.
+
+
+## Compact Wall conversion controls - 2026-12-30
+
+Added a compact Walls-to-tower button next to each non-Wall type's minimum upgrade below its build tile. Buttons display total current net price and provide count/type/current-minimum/refund/health/future-Wall tooltips plus descriptive accessible names. Disabled for no own Walls, insufficient funds or unavailable gameplay permissions. Both actions share a small grid row so the mobile dock retains height. Conversion preserves the selected build tool. Board tower rebuild key now includes type, so same-ID server patches immediately replace Wall meshes with the destination model. No persistent Wall conversion mode exists. New browser cases exercise4Walls to Watchtowers, four newly built Walls to Lobbers, later ordinary Wall price, inspection/refresh and desktop/390px layout. Final results and screenshots in session-log.md.
+
+
+## Per-type card progress - 2026-12-30
+
+Send buttons now show CardN/20 or Card earned at the current monster level; tray summary shows completed quotas out of8send types alongside total sent deaths and pending rewards. Type-specific tooltips include quota state; guide, welcome, reward notices and current docs explain one draft per type/level. Existing sends stay available after their card quota completes. Mobile screenshot inspected with readable wrapped progress and contained tray scrolling. Both built Chrome Village browser cases pass, including19/20without a draft,20thsame-type draft with three choices, earned state after another send, first-kill boss spoils/reroll deadline, spectator controls and390px layout. Exact validation in session log.

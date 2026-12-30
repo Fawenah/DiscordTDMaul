@@ -1053,3 +1053,107 @@ body.in-game #status.error {
   width: 100%;
   padding: 8px 0;
 }
+.village-sends {
+  min-width: 0;
+  margin: 0 0 7px;
+  border-bottom: 1px solid #bac1a5;
+  padding-bottom: 5px;
+}
+.village-sends summary {
+  cursor: pointer;
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+.village-send-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.64rem;
+  color: #536348;
+  margin: 4px 0;
+}
+.village-send-buttons {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 3px;
+}
+.village-send-buttons button {
+  flex: 1 0 140px;
+  min-width: 0;
+  max-width: 210px;
+  padding: 5px 7px;
+  text-align: left;
+}
+.village-send-buttons strong,
+.village-send-buttons span,
+.village-send-buttons small {
+  display: block;
+}
+.village-send-buttons strong {
+  font-size: 0.72rem;
+}
+.village-send-buttons span {
+  font-size: 0.67rem;
+  white-space: nowrap;
+}
+.village-send-buttons small {
+  font-size: 0.58rem;
+  line-height: 1.2;
+  margin-top: 2px;
+}
+@media (max-width: 600px) {
+  .village-sends summary {
+    font-size: 0.67rem;
+  }
+  .village-send-status {
+    font-size: 0.58rem;
+    gap: 2px 8px;
+  }
+  .village-send-buttons button {
+    flex-basis: 130px;
+  }
+}
+
+.game-dock .tower-choice {
+  display: grid;
+  grid-template-rows: auto auto;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.game-dock .tower-choice > .tower-button {
+  width: 100%;
+}
+.game-dock .tower-type-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+}
+.game-dock .tower-minimum-upgrade,
+.game-dock .tower-wall-convert {
+  width: 100%;
+  min-width: 0;
+  min-height: 26px;
+  padding: 3px 5px;
+  border-radius: 5px;
+  font-size: 0.64rem;
+  line-height: 1.15;
+  white-space: normal;
+}
+.village-monster-upgrade {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin: 4px 0;
+}
+.village-monster-upgrade small {
+  font-size: 0.63rem;
+}
+@media (max-width: 600px) {
+  .village-monster-upgrade button {
+    font-size: 0.65rem;
+    padding: 4px 7px;
+  }
+}

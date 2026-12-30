@@ -35,6 +35,10 @@ export function validateWorkbenchConfig(raw: unknown): WorkbenchConfig {
   if (typeof raw.checkpoint !== 'string' || !Object.hasOwn(CHECKPOINTS, raw.checkpoint))
     throw Error('Unknown checkpoint.');
   const map = getMap(raw.mapId);
+  if (map.mode === 'village-wars')
+    throw Error(
+      'Village Wars uses sent monsters; wave checkpoints support Team and Competitive maps.',
+    );
   if (
     !Number.isInteger(raw.activeSeatCount) ||
     !map.supportedPlayerCounts.includes(raw.activeSeatCount as number)
@@ -135,7 +139,7 @@ export async function createWorkbenchServer(options: { port?: number } = {}) {
     testBudget: 1000,
     snapshot: snapshot(),
     report: simulation.getBalanceReport(),
-    maps: getMapSummaries(),
+    maps: getMapSummaries().filter((map) => map.mode !== 'village-wars'),
   });
   const server = await createServer({
     configFile: false,
@@ -238,6 +242,12 @@ export async function createWorkbenchServer(options: { port?: number } = {}) {
                   break;
                 case 'sellTower':
                   result = simulation.sellTower(seat, a.towerId);
+                  break;
+                case 'convertWalls':
+                  result = simulation.convertWalls(seat, a.towerType);
+                  break;
+                case 'upgradeTowerType':
+                  result = simulation.upgradeTowerType(seat, a.towerType, a.level);
                   break;
                 case 'upgradeTower':
                   result = simulation.upgradeTower(seat, a.towerId);

@@ -21,6 +21,7 @@
     "test:render": "tsx --test tests/unit/enemy-batches.test.ts tests/unit/terrain-batches.test.ts tests/unit/stress-fixture.test.ts packages/simulation/test/density.test.ts",
     "test:upgrades": "tsx --test packages/simulation/test/tower-upgrades.test.ts apps/server/test/tower-upgrades.test.ts",
     "test:balance": "tsx --test packages/simulation/test/balance.test.ts tests/unit/balance-workbench.test.ts",
+    "test:village": "tsx --test packages/simulation/test/village-wars.test.ts packages/simulation/test/village-card-limits.test.ts apps/server/test/village-wars.test.ts apps/server/test/village-card-limits.test.ts tests/unit/village-stream.test.ts tests/unit/village-catalog.test.ts",
     "test:browser": "playwright test",
     "test:ui": "npm run build && playwright test tests/browser/iteration.spec.ts",
     "test:paths": "npm run build && playwright test tests/browser/evolution.spec.ts",
@@ -31,7 +32,9 @@
     "stress:browser": "tsx scripts/stress-browser.ts",
     "workbench": "tsx scripts/balance-workbench.ts",
     "balance:sample": "tsx scripts/sample-balance.ts",
-    "format:check": "prettier --check apps packages maps scripts tests tools tsconfig.json playwright.config.ts package.json"
+    "format:check": "prettier --check apps packages maps scripts tests tools tsconfig.json playwright.config.ts package.json",
+    "test:levels": "tsx --test packages/simulation/test/monster-levels.test.ts packages/simulation/test/tower-minimum-levels.test.ts apps/server/test/upgrade-actions.test.ts tests/unit/reward-preview.test.ts tests/unit/village-stream.test.ts",
+    "test:wall-conversion": "tsx --test packages/simulation/test/wall-conversion.test.ts apps/server/test/wall-conversion.test.ts"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",

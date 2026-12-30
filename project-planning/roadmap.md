@@ -4,6 +4,8 @@ Status: milestones 0–2 complete. Stage 2.1 tower variety, cards, automatic tim
 
 ## Product target
 
+Village Wars (2026-12-28): third mode implemented with five isolated lanes, continuous player sends instead of waves, 15-second income, sender-owned card/boss rewards, health-preserving monster relays, elimination cleanup and surviving-neighbour routing. Shared catalog/protocol16, strict send permissions/replication, compact desktop/mobile send controls and deterministic checks are in place. See [Village Wars](village-wars.md) for initial balance values, solo behavior and 30-second choice defaults. The wave workbench remains for Team/Competitive; send-based balance experiments can follow this first playable loop. Remote playtest remains milestone 3.
+
 Woodland presentation slice (2026-12-28): Watchtower, Stone Lobber and Leafling have original cozy models, cosmetic attack/movement feedback and bounded projectile/impact pools. Creature instancing and reduced-motion handling are retained. Four supplied Sound effects are integrated with saved mute/volume preferences and capped gesture-activated playback; originals and private continuation files stay outside public assets. Technical audio checks pass; human listening feedback remains outstanding. The camera now fits the controlled seat's zone with an optional full-map overview; spectators retain the overview. See [presentation scope and remaining work](presentation.md). Review this slice before expanding to support towers, evolutions, bosses and environment dressing. Remote playtesting remains milestone 3.
 
 Browser density optimization (2026-12-27): implemented isolated 120/300/600-monster checkpoints, optional bounded Board diagnostics, static terrain merging, instanced creature parts and one render per animation callback. Six hundred actual simulated creatures retain their fixed population; shipped waves keep existing counts. The software-rendered 600 checkpoint dropped from 6328 to 362 draw calls and 270 to 133.5 ms p95 frame interval. See [performance measurements](performance.md). Simulation was substantially cheaper than rendering in this checkpoint, so spatial combat indexing/stat caching remain deferred. Physical-device/full-HUD capacity and external playtesting remain outstanding.
@@ -128,3 +130,21 @@ Implemented three free rerolls per seat per run, shared by ordinary and boss rew
 2026-12-28 lane layout update: Five Quiet Valleys now has five7x15 build areas on a73x19 board, with spawn/goal on each center column. Nine-column wall separators and mode rules remain. Geometry/permissions/opening and outer-lane click checks pass. Current layout is documented in competitive-mode.md.
 
 2026-12-28 opening correction from playtest feedback: eased waves2-5, especially armoredwave4 (24baseHP,0.7sspawns) and firstboss250HP. Laterwaves retain hardercurve. A normal-income190gold defense clearswave4 without leaks/cards in bothmodes. Continue tuning against player feedback; see balance-tuning.md.
+
+
+2026-12-30 lane expansion: implemented two additional columns per player area on Five Quiet Valleys and the shared Village Wars layout (9x15 each, 83x19 board). Centered markers and nine-column separators retained. Geometry assertions and coordinate fixtures updated; tests and simulations intentionally not run at user request. Next: review the wider areas in a new camp.
+
+
+2026-12-30 Village Wars life stealing: implemented original-sender life gains on multiplayer leaks, including bosses and relays, with unchanged solo loss. Self-returning sends have no net life effect; eliminated senders cannot revive. Focused rules/server/codec checks and production build pass; multiplayer balance remains player-review work.
+
+
+2026-12-30 progression increment: implemented repeatable paid Village monster levels, success-based halving boss cooldowns and three species-specific boss spoils per send level. Added target-level bulk upgrades for owned tower types in all modes with paid minimum-level future builds. Protocol17 and exact costs/stats/permissions/replication are integrated. Current README/Village/workbench guides document defaults. Focused rules/model/codec/workbench and browser checks verify behavior; sustained late-game pressure/economy balance remains unverified. Next: playtest the race between monster levels, income and tower investment.
+
+
+2026-12-30 minimum-level UI follow-up: moved type minimum upgrades from Run upgrades to compact buttons directly below tower buttons. Each click buys only the next minimum level, with current aggregate cost shown and full construction price in the tooltip. Target selectors removed; existing server pricing/permissions remain. Next: review dock usability during play.
+
+
+2026-12-30 Wall conversion increment: implemented compact per-type conversion of all current own Walls, full current-minimum build price minus Wall refunds, atomic spending and in-place/damage-preserving transformation. Later Walls remain ordinary and may be converted into a different type. Protocol18/permissions/replication/rendering integrated; focused checks are in session-log.md. Next: review the faster Wall-first maze workflow in play.
+
+
+2026-12-30 anti-farming follow-up: implemented one ordinary draft per sent monster type per monster level after20matching deaths, independent by sender. Historical quotas persist through monster upgrades and takeover; old sends retain original-level credit. UI shows per-type current-level progress/earned status; protocol19 and focused checks pass. Next: review ordinary-card pacing with the new progression limits.

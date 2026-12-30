@@ -5,6 +5,7 @@ import { cardTowerPreviews } from '../../apps/client/src/reward-preview.ts';
 
 const progression: SeatProgression = {
   seatId: 0,
+  minimumTowerLevels: {},
   rerollsRemaining: 3,
   cards: {},
   paths: {},

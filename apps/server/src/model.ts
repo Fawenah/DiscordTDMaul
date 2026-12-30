@@ -3,7 +3,9 @@ import {
   PROTOCOL_VERSION,
   RESERVATION_MS,
   MAX_SEATS,
+  MAX_TOWER_LEVEL,
   isTowerType,
+  isVillageSendType,
   type Action,
   type Command,
   type CommandResult,
@@ -70,6 +72,31 @@ export function parseCommand(raw: unknown): Command | null {
     case 'upgradeTower':
       if (!exact(a, ['type', 'towerId']) || !identifier(a.towerId)) return null;
       action = { type: a.type, towerId: a.towerId };
+      break;
+    case 'upgradeMonsters':
+      if (!exact(a, ['type'])) return null;
+      action = { type: a.type };
+      break;
+    case 'convertWalls':
+      if (!exact(a, ['type', 'towerType']) || !isTowerType(a.towerType) || a.towerType === 'wall')
+        return null;
+      action = { type: a.type, towerType: a.towerType };
+      break;
+    case 'upgradeTowerType':
+      if (
+        !exact(a, ['type', 'towerType', 'level']) ||
+        !isTowerType(a.towerType) ||
+        a.towerType === 'wall' ||
+        !integer(a.level) ||
+        a.level < 2 ||
+        a.level > MAX_TOWER_LEVEL
+      )
+        return null;
+      action = { type: a.type, towerType: a.towerType, level: a.level };
+      break;
+    case 'sendMonster':
+      if (!exact(a, ['type', 'monsterType']) || !isVillageSendType(a.monsterType)) return null;
+      action = { type: a.type, monsterType: a.monsterType };
       break;
     case 'equipItem':
       if (
@@ -157,7 +184,7 @@ export class LobbyModel {
       .map(({ seatId: id }) => ({
         id,
         label:
-          map.mode === 'competitive'
+          map.mode === 'competitive' || map.mode === 'village-wars'
             ? `Lane ${id + 1}`
             : id === 0
               ? 'Village glade'
@@ -375,7 +402,12 @@ export class LobbyModel {
     if (action.type === 'rerollReward') return this.game.rerollReward(owned.id, action.offerId);
     if (action.type === 'equipItem')
       return this.game.equipItem(owned.id, action.itemId, action.towerId);
+    if (action.type === 'upgradeMonsters') return this.game.upgradeMonsters(owned.id);
+    if (action.type === 'convertWalls') return this.game.convertWalls(owned.id, action.towerType);
+    if (action.type === 'upgradeTowerType')
+      return this.game.upgradeTowerType(owned.id, action.towerType, action.level);
     if (action.type === 'upgradeTower') return this.game.upgradeTower(owned.id, action.towerId);
+    if (action.type === 'sendMonster') return this.game.sendMonster(owned.id, action.monsterType);
     if (action.type === 'placeTower') {
       return this.game.placeTower(owned.id, action.x, action.y, action.towerType);
     }

@@ -157,7 +157,7 @@ test('placement and upgrades only sound for owned new changes, not initial tower
 });
 
 test('team neighbors are quieter and competitive neighboring lanes are silent', () => {
-  for (const mode of ['team', 'competitive'] as const) {
+  for (const mode of ['team', 'competitive', 'village-wars'] as const) {
     const planner = new AudioCuePlanner();
     const first = state();
     first.mode = mode;

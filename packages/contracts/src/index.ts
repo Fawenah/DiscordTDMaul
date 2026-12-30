@@ -1,12 +1,14 @@
 import type { TowerType, TowerStats } from './towers.ts';
 import type { ItemId, VariantId, SeatProgression } from './progression.ts';
 import type { EnemySpecies, WaveInfo } from './enemies.ts';
+import type { VillageSendType, VillageWarsState } from './village-wars.ts';
+export * from './village-wars.ts';
 export * from './enemies.ts';
 export * from './towers.ts';
 export * from './progression.ts';
 export * from './state-stream.ts';
 export * from './tower-upgrades.ts';
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 19;
 export const MAX_SEATS = 9;
 export const ROOM_TYPE = 'garden';
 export interface ServerHealth {
@@ -19,7 +21,7 @@ export interface RoomNotice {
   message: string;
 }
 export const TOWER_COST = 20;
-export const STARTING_GOLD = 80;
+export const STARTING_GOLD = 40;
 export const DEFAULT_KILL_BOUNTY = 2;
 export const RESERVATION_MS = 60_000;
 export const TOWER_HEALTH = 100;
@@ -29,7 +31,7 @@ export const SIMULATION_STEP = 0.05;
 export type MatchPhase = 'lobby' | 'betweenWaves' | 'wave' | 'victory' | 'defeat';
 
 export type Tile = [number, number];
-export type GameMode = 'team' | 'competitive';
+export type GameMode = 'team' | 'competitive' | 'village-wars';
 export interface SeatLife {
   seatId: number;
   lives: number;
@@ -80,6 +82,8 @@ export interface Tower {
   variant: VariantId | null;
 }
 export interface Enemy {
+  senderSeatId?: number;
+  monsterLevel?: number;
   species: EnemySpecies;
   goalId: string;
   kind: 'walker' | 'boss';
@@ -120,6 +124,7 @@ export interface GroundEffect {
   remainingTicks: number;
 }
 export interface GameplayState {
+  villageWars?: VillageWarsState | null;
   mode: GameMode;
   seatLives: SeatLife[];
   winnerSeatIds: number[];
@@ -176,6 +181,10 @@ export interface Welcome {
   reservationMs: number;
 }
 export type Action =
+  | { type: 'sendMonster'; monsterType: VillageSendType }
+  | { type: 'upgradeMonsters' }
+  | { type: 'upgradeTowerType'; towerType: TowerType; level: number }
+  | { type: 'convertWalls'; towerType: TowerType }
   | { type: 'claimSeat'; seatId: number }
   | { type: 'releaseSeat' }
   | { type: 'placeTower'; x: number; y: number; towerType: TowerType }

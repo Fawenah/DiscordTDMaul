@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { CARD_DEFINITIONS, type GameMap, type Tile } from '@woodland/contracts';
+import { CARD_DEFINITIONS, TOWER_DEFINITIONS, type GameMap, type Tile } from '@woodland/contracts';
 import { GameSimulation, type SimulationOptions, type WaveDefinition } from '../src/index.ts';
 
 // Deliberately close, disconnected lanes exercise rule isolation even within range eight.
@@ -137,8 +137,8 @@ test('elimination purges lane enemies and offers, stops income/combat and denies
   const s = until(g, (s) => s.phase === 'betweenWaves');
   assert.equal(s.seatLives[0].status, 'eliminated');
   assert.equal(s.phase, 'betweenWaves');
-  assert.equal(s.gold[0], 9995);
-  assert.equal(s.gold[1], 10002);
+  assert.equal(s.gold[0], 10000 - TOWER_DEFINITIONS.wall.cost);
+  assert.equal(s.gold[1], 10000 - TOWER_DEFINITIONS.watchtower.cost + 2 + 20);
   assert.equal(s.progression[0].offer, null);
   assert.ok(s.progression[1].offer);
   assert.ok(s.towers.some((t) => t.id === wall.id));

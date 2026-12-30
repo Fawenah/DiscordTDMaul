@@ -1,3 +1,5 @@
+import { towerTypeUpgradeMarkup } from './tower-type-upgrades.ts';
+import { villageWarsMarkup } from './village-wars-ui.ts';
 import {
   DEFAULT_KILL_BOUNTY,
   ENEMY_DEFINITIONS,
@@ -26,7 +28,7 @@ export const gameMarkup = `
   <div class="game-hud">
     <div class="battle-hud" aria-label="Match status">
       <div><span id="lives-label">Village lives</span><strong id="lives">12 / 12</strong><progress id="life-bar" max="12" value="12" aria-label="Village lives"></progress></div>
-      <div><span>Wave</span><strong id="wave-number">0 / 15</strong></div>
+      <div><span id="wave-label">Wave</span><strong id="wave-number">0 / 15</strong></div>
       <div><span>On the path</span><strong id="enemy-count">0</strong><small id="incoming">0 incoming</small></div>
       <div><span>Defeated / escaped</span><strong id="score">0 / 0</strong></div>
     </div>
@@ -54,11 +56,12 @@ export const gameMarkup = `
   </div>
   <section class="game-dock" aria-label="Build and inventory">
     <div class="dock-toolbar toolbar" role="group" aria-label="Map tools">
-      <button id="build-mode" aria-pressed="true">Build · 20 gold</button><button id="inspect-mode" aria-pressed="false">Inspect</button><button id="sell-mode" aria-pressed="false">Sell · 15 gold</button><button id="reset-view">Reset view</button><button id="toggle-overview" type="button" aria-pressed="false" disabled>Show full map</button>
+      <button id="build-mode" aria-pressed="true">Build · 20 gold</button><button id="inspect-mode" aria-pressed="false">Inspect</button><button id="sell-mode" aria-pressed="false">Sell tower</button><button id="reset-view">Reset view</button><button id="toggle-overview" type="button" aria-pressed="false" disabled>Show full map</button>
       <button id="open-grid" aria-haspopup="dialog" aria-controls="grid-dialog">Grid tools</button><span class="dock-tip">Select a tower, then a tile in your zone.</span>
     </div>
+    ${villageWarsMarkup}
     <div class="dock-content">
-      <div class="tower-picker"><div class="tower-buttons" role="group" aria-label="Tower types">${TOWER_TYPES.map((type) => `<button type="button" class="tower-button" data-tower-type="${type}" aria-pressed="${type === 'watchtower'}" aria-describedby="tower-description"><span class="tower-icon ${type}" aria-hidden="true"></span><span class="tower-name">${TOWER_DEFINITIONS[type].name}</span><span class="tower-price">${TOWER_DEFINITIONS[type].cost} gold</span><span class="tower-role">${TOWER_DEFINITIONS[type].role}</span><span class="tower-attributes"></span></button>`).join('')}</div><p id="tower-description" class="muted"></p></div>
+      <div class="tower-picker"><div class="tower-buttons" role="group" aria-label="Tower types">${TOWER_TYPES.map((type) => `<div class="tower-choice"><button type="button" class="tower-button" data-tower-type="${type}" aria-pressed="${type === 'watchtower'}" aria-describedby="tower-description"><span class="tower-icon ${type}" aria-hidden="true"></span><span class="tower-name">${TOWER_DEFINITIONS[type].name}</span><span class="tower-price">${TOWER_DEFINITIONS[type].cost} gold</span><span class="tower-role">${TOWER_DEFINITIONS[type].role}</span><span class="tower-attributes"></span></button>${towerTypeUpgradeMarkup(type)}</div>`).join('')}</div><p id="tower-description" class="muted"></p></div>
       <section class="inventory" aria-label="Item storage"><h2>Item storage</h2><div id="item-storage"></div><div id="item-selection" role="status" aria-live="polite" hidden><p id="item-selection-hint"></p><button id="cancel-item" type="button">Cancel · Esc</button></div></section>
     </div>
   </section>

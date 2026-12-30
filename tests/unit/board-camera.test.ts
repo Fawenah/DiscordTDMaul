@@ -9,7 +9,7 @@ test('focus frames enclose own cells, include lane approaches and keep source ma
   const before = JSON.stringify(map);
   for (const seatId of [0, 1, 2, 3, 4]) {
     const frame = getBoardFrame(map, seatId);
-    assert.equal(frame.xMax - frame.xMin, 7);
+    assert.equal(frame.xMax - frame.xMin, 9);
     assert.equal(frame.zMax - frame.zMin, 17);
     const lane = map.lanes!.find((lane) => lane.seatId === seatId)!;
     const spawn = map.spawns.find((spawn) => spawn.id === lane.spawnId)!;

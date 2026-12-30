@@ -1,6 +1,23 @@
 import {
   SIMULATION_STEP,
+  VILLAGE_SEND_TYPES,
+  isVillageSendType,
+  VILLAGE_INCOME_TICKS,
+  VILLAGE_STARTING_INCOME,
+  VILLAGE_CARD_KILLS,
+  VILLAGE_REWARD_TICKS,
+  VILLAGE_MAX_ENEMIES,
+  VILLAGE_SEND_INTERVAL_TICKS,
+  type VillageSendType,
   getTowerUpgradeCost,
+  getTowerUpgradeTotalCost,
+  getTowerBuildCost,
+  getWallConversionCost,
+  MAX_TOWER_LEVEL,
+  getVillageSendDefinition,
+  getVillageMonsterUpgradeCost,
+  getVillageBossCooldownTicks,
+  getVillageEnemyTraits,
   getTowerLevelPower,
   getTowerRefund,
   getTowerUpgradePreview,
@@ -101,12 +118,186 @@ interface LiveEnemy extends Omit<Enemy, 'speedMultiplier' | 'slowSourceId'> {
 export class GameSimulation {
   readonly map: GameMap;
   private count: number;
+  private villageIncome: number[] = [];
+  private villageSent: number[] = [];
+  private villageKilled: number[] = [];
+  private villageSendReady: number[] = [];
+  private villageBossReady: number[] = [];
+  private villageMonsterLevels: number[] = [];
+  private villageBossSends: number[] = [];
+  private villageBossClaims: Set<string>[] = [];
+  private villageCardKills: Map<string, number>[] = [];
+  private villageRewards: boolean[][] = [];
+  private villageRewardSerial = 0;
+  private villageRelayed = new Set<LiveEnemy>();
+  private bounded(value: number) {
+    return Math.min(1_000_000_000, Math.max(0, value));
+  }
+  private nextVillageSeat(seatId: number): number | null {
+    const index = this.initialRoster.indexOf(seatId);
+    for (let offset = 1; offset <= this.initialRoster.length; offset++) {
+      const next = this.initialRoster[(index + offset) % this.initialRoster.length];
+      if (this.seatLives[next]?.status === 'alive') return next;
+    }
+    return null;
+  }
+  private relayVillageEnemy(enemy: LiveEnemy, seatId: number) {
+    const lane = this.map.lanes!.find((lane) => lane.seatId === seatId)!;
+    const [x, y] = this.map.spawns.find((spawn) => spawn.id === lane.spawnId)!.tile;
+    this.villageRelayed.add(enemy);
+    Object.assign(enemy, {
+      goalId: lane.goalId,
+      x,
+      y,
+      fromX: x,
+      fromY: y,
+      toX: null,
+      toY: null,
+      progress: 0,
+      attackCooldown: 0,
+      state: 'walking',
+      targetTowerId: null,
+      burnTicks: 0,
+      burnSource: null,
+      chillTicks: 0,
+      freezeTicks: 0,
+      freezeImmuneTicks: 0,
+    });
+  }
+  sendMonster(seatId: number, monsterType: VillageSendType): Outcome {
+    if (!this.village || this.phase !== 'wave' || this.simulationError)
+      return this.fail('INVALID_PHASE', 'Sending is available during Village Wars.');
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!this.isSeatActive(seatId)) return this.fail('SEAT_ELIMINATED', 'This seat cannot send.');
+    if (!isVillageSendType(monsterType)) return this.fail('INVALID_MONSTER', 'Unknown creature.');
+    const monsterLevel = this.villageMonsterLevels[seatId];
+    const definition = getVillageSendDefinition(monsterType, monsterLevel);
+    if (this.tick < this.villageSendReady[seatId])
+      return this.fail('SEND_COOLDOWN', 'Wait before sending again.');
+    if (definition.boss && this.tick < this.villageBossReady[seatId])
+      return this.fail('BOSS_COOLDOWN', 'Your boss send is cooling down.');
+    if (this.enemies.length >= VILLAGE_MAX_ENEMIES)
+      return this.fail('ENEMY_LIMIT', 'The creature limit is reached.');
+    if (this.gold[seatId] < definition.cost)
+      return this.fail('INSUFFICIENT_GOLD', 'Not enough gold.');
+    const target = this.nextVillageSeat(seatId);
+    if (target === null) return this.fail('NO_TARGET', 'No surviving lane.');
+    const profile = ENEMY_DEFINITIONS[definition.species];
+    const health = definition.health * profile.healthMultiplier;
+    const enemy: LiveEnemy = {
+      id: `enemy-${this.matchId}-${++this.entityId}`,
+      senderSeatId: seatId,
+      monsterLevel,
+      species: definition.species,
+      kind: definition.boss ? 'boss' : 'walker',
+      goalId: '',
+      x: 0,
+      y: 0,
+      fromX: 0,
+      fromY: 0,
+      toX: null,
+      toY: null,
+      health,
+      maxHealth: health,
+      state: 'walking',
+      targetTowerId: null,
+      speed: definition.speed * profile.speedMultiplier,
+      bounty: definition.bounty,
+      leakDamage: 1,
+      progress: 0,
+      attackCooldown: 0,
+      burnTicks: 0,
+      freezeTicks: 0,
+      chillTicks: 0,
+      burnSource: null,
+      freezeImmuneTicks: 0,
+    };
+    this.relayVillageEnemy(enemy, target);
+    this.enemies.push(enemy);
+    this.gold[seatId] -= definition.cost;
+    this.villageIncome[seatId] = this.bounded(this.villageIncome[seatId] + definition.income);
+    this.villageSent[seatId]++;
+    this.villageSendReady[seatId] = this.tick + VILLAGE_SEND_INTERVAL_TICKS;
+    if (definition.boss) {
+      this.villageBossReady[seatId] =
+        this.tick + getVillageBossCooldownTicks(this.villageBossSends[seatId]);
+      this.villageBossSends[seatId]++;
+    }
+    return this.ok('Creature sent.');
+  }
+  upgradeMonsters(seatId: number): Outcome {
+    if (!this.village || this.phase !== 'wave' || this.simulationError)
+      return this.fail('INVALID_PHASE', 'Monster upgrades are available during Village Wars.');
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!this.isSeatActive(seatId))
+      return this.fail('SEAT_ELIMINATED', 'This seat cannot upgrade.');
+    const cost = getVillageMonsterUpgradeCost(this.villageMonsterLevels[seatId]);
+    if (cost === null)
+      return this.fail('MAX_LEVEL', 'The next monster upgrade exceeds the economy limit.');
+    if (this.gold[seatId] < cost) return this.fail('INSUFFICIENT_GOLD', 'Not enough gold.');
+    this.gold[seatId] -= cost;
+    this.villageMonsterLevels[seatId]++;
+    this.villageBossSends[seatId] = 0;
+    this.villageBossReady[seatId] = this.tick;
+    return this.ok('Monsters upgraded to level ' + this.villageMonsterLevels[seatId] + '.');
+  }
+  private showVillageReward(seatId: number) {
+    const seat = this.progression[seatId];
+    if (seat.offer || !this.villageRewards[seatId].length || !this.isSeatActive(seatId)) return;
+    const boss = this.villageRewards[seatId].shift()!;
+    const serial = ++this.villageRewardSerial;
+    seat.offer = {
+      id: `offer-${this.matchId}-village-${serial}-${seatId}`,
+      wave: serial,
+      expiresAfterWave: 0,
+      expiresAtTick: this.tick + VILLAGE_REWARD_TICKS,
+      kind: boss ? 'boss' : 'cards',
+      choices: this.buildRewardChoices(seat, serial, boss),
+    };
+  }
+  private automaticVillageReward(seatId: number) {
+    const seat = this.progression[seatId];
+    this.refreshOffer(seat);
+    const offer = seat.offer;
+    if (!offer) return;
+    const random = this.randomFor(seatId, offer.wave, 0x6d2b79f5);
+    const choice = offer.choices[Math.floor(random() * offer.choices.length)];
+    if (choice) this.selectReward(seatId, offer.id, choice.id, undefined, true);
+  }
+  private queueVillageReward(seatId: number, boss: boolean) {
+    // Saturation resolves the oldest draft, so storage stays bounded and no reward is lost.
+    if (this.villageRewards[seatId].length >= 128) this.automaticVillageReward(seatId);
+    this.villageRewards[seatId].push(boss);
+    this.showVillageReward(seatId);
+  }
+  private eliminateVillageSeat(seatId: number) {
+    this.navigation.clear();
+    this.villageBossReady[seatId] = 0;
+    this.villageSendReady[seatId] = 0;
+    this.bountyCarry[seatId] = 0;
+    this.progression[seatId].offer = null;
+    this.villageRewards[seatId] = [];
+    for (const tower of [...this.towers])
+      if (tower.seatId === seatId) this.removeTower(tower, true);
+    this.progression[seatId].storage = [];
+    this.groundEffects = this.groundEffects.filter((effect) => effect.seatId !== seatId);
+    for (const enemy of this.enemies) {
+      if (enemy.health <= 0 || this.laneSeat(enemy.goalId) !== seatId) continue;
+      const target = this.nextVillageSeat(seatId);
+      if (target !== null) this.relayVillageEnemy(enemy, target);
+    }
+  }
   private seatLives: SeatLife[] = [];
   private initialRoster: number[] = [];
   private winnerSeatIds: number[] = [];
   private laneRemaining = new Map<number, number>();
   private get competitive() {
-    return this.map.mode === 'competitive';
+    return this.map.mode === 'competitive' || this.village;
+  }
+  private get village() {
+    return this.map.mode === 'village-wars';
   }
   isSeatActive(seatId: number): boolean {
     return (
@@ -287,6 +478,17 @@ export class GameSimulation {
     return this.balance?.report() ?? null;
   }
   private initialize() {
+    this.villageIncome = this.map.buildZones.map(() => VILLAGE_STARTING_INCOME);
+    this.villageSent = this.map.buildZones.map(() => 0);
+    this.villageKilled = this.map.buildZones.map(() => 0);
+    this.villageSendReady = this.map.buildZones.map(() => 0);
+    this.villageBossReady = this.map.buildZones.map(() => 0);
+    this.villageMonsterLevels = this.map.buildZones.map(() => 1);
+    this.villageBossSends = this.map.buildZones.map(() => 0);
+    this.villageBossClaims = this.map.buildZones.map(() => new Set<string>());
+    this.villageCardKills = this.map.buildZones.map(() => new Map<string, number>());
+    this.villageRewards = this.map.buildZones.map(() => []);
+    this.villageRewardSerial = 0;
     this.waves = this.options.waves.map((wave) =>
       scaleWave(wave, this.competitive ? 1 : this.count),
     );
@@ -331,6 +533,7 @@ export class GameSimulation {
     this.progression = this.map.buildZones.map(({ seatId }) => ({
       seatId,
       cards: {},
+      minimumTowerLevels: {},
       builtTypes: [],
       rerollsRemaining: REWARD_REROLLS_PER_RUN,
       paths: {},
@@ -369,14 +572,19 @@ export class GameSimulation {
         roster.some((id) => !Number.isInteger(id) || id < 0 || id >= this.count)
       )
         return this.fail('INVALID_ROSTER', 'Choose at least one valid participating seat.');
-      this.initialRoster = [...roster];
+      this.initialRoster = [...roster].sort((a, b) => a - b);
       for (const seat of this.seatLives)
         seat.status = roster.includes(seat.seatId) ? 'alive' : 'inactive';
     }
-    this.currentPhase = 'betweenWaves';
-    return this.ok('Defend the village. Start wave 1 when ready.');
+    this.currentPhase = this.village ? 'wave' : 'betweenWaves';
+    return this.ok(
+      this.village
+        ? 'Village Wars started. Send monsters and defend your lane.'
+        : 'Defend the village. Start wave 1 when ready.',
+    );
   }
   startWave(): Outcome {
+    if (this.village) return this.fail('NO_WAVES', 'Village Wars runs continuously.');
     if (this.wave > 0)
       return this.fail(
         'AUTO_WAVES',
@@ -422,15 +630,16 @@ export class GameSimulation {
     if (!valid.ok) return valid;
     if (this.enemies.some((e) => (e.fromX === x && e.fromY === y) || (e.toX === x && e.toY === y)))
       return this.fail('ENEMY_OCCUPIED', 'An enemy is crossing that cell.');
-    const cost = TOWER_DEFINITIONS[towerType].cost;
+    const level = this.progression[seatId].minimumTowerLevels[towerType] ?? 1;
+    const cost = getTowerBuildCost(towerType, level);
     if (this.gold[seatId] < cost) return this.fail('INSUFFICIENT_GOLD', 'Not enough gold.');
     this.gold[seatId] -= cost;
     this.towers.push({
       id: `tower-${this.matchId}-${++this.entityId}`,
       seatId,
       type: towerType,
-      level: 1,
-      upgradeGold: 0,
+      level,
+      upgradeGold: cost - TOWER_DEFINITIONS[towerType].cost,
       x,
       y,
       health: this.options.towerHealth,
@@ -472,6 +681,92 @@ export class GameSimulation {
     tower.upgradeGold += cost;
     return this.ok(`Tower upgraded to level ${tower.level} for ${cost} gold.`);
   }
+  upgradeTowerType(seatId: number, towerType: TowerType, target: number): Outcome {
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!this.isSeatActive(seatId)) return this.fail('SEAT_ELIMINATED', 'This seat cannot act.');
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before upgrading.');
+    if (!isTowerType(towerType) || towerType === 'wall')
+      return this.fail('NOT_UPGRADEABLE', 'Choose an upgradeable tower type.');
+    if (!Number.isInteger(target) || target < 2 || target > MAX_TOWER_LEVEL)
+      return this.fail('INVALID_LEVEL', 'Choose a tower level from 2 to ' + MAX_TOWER_LEVEL + '.');
+    const floor = this.progression[seatId].minimumTowerLevels[towerType] ?? 1;
+    if (target <= floor)
+      return this.fail('INVALID_LEVEL', 'Choose a level above the current minimum.');
+    const affected = this.towers.filter(
+      (tower) => tower.seatId === seatId && tower.type === towerType && tower.level < target,
+    );
+    let total = 0;
+    for (const tower of affected) {
+      const candidate = { ...tower };
+      for (; candidate.level < target; candidate.level++) {
+        if (!getTowerUpgradePreview({ ...candidate, stats: this.stats(candidate) }))
+          return this.fail(
+            'STATS_CAPPED',
+            'A tower cannot reach that level because its attributes are capped.',
+          );
+      }
+      total += getTowerUpgradeTotalCost(towerType, tower.level, target)!;
+    }
+    if (this.gold[seatId] < total)
+      return this.fail('INSUFFICIENT_GOLD', 'Not enough gold to upgrade all towers.');
+    this.gold[seatId] -= total;
+    for (const tower of affected) {
+      tower.upgradeGold += getTowerUpgradeTotalCost(towerType, tower.level, target)!;
+      tower.level = target;
+    }
+    this.progression[seatId].minimumTowerLevels[towerType] = target;
+    return this.ok(
+      TOWER_DEFINITIONS[towerType].name +
+        ' minimum is now level ' +
+        target +
+        ' for ' +
+        total +
+        ' gold.',
+    );
+  }
+  convertWalls(seatId: number, towerType: TowerType): Outcome {
+    if (!Number.isInteger(seatId) || seatId < 0 || seatId >= this.count)
+      return this.fail('INVALID_SEAT', 'That seat is not active.');
+    if (!this.isSeatActive(seatId)) return this.fail('SEAT_ELIMINATED', 'This seat cannot act.');
+    if (this.phase === 'victory' || this.phase === 'defeat' || this.simulationError)
+      return this.fail('MATCH_FINISHED', 'Start a rematch before converting Walls.');
+    if (!isTowerType(towerType) || towerType === 'wall')
+      return this.fail('INVALID_TOWER_TYPE', 'Choose a tower type to replace your Walls.');
+    const walls = this.towers.filter((tower) => tower.seatId === seatId && tower.type === 'wall');
+    if (!walls.length) return this.fail('NO_WALLS', 'Build Walls before converting them.');
+    const level = this.progression[seatId].minimumTowerLevels[towerType] ?? 1;
+    const cost = getWallConversionCost(walls, towerType, level)!;
+    if (this.gold[seatId] < cost)
+      return this.fail('INSUFFICIENT_GOLD', 'Not enough gold to convert all your Walls.');
+    this.gold[seatId] = this.village
+      ? this.bounded(this.gold[seatId] - cost)
+      : this.gold[seatId] - cost;
+    for (const tower of walls) {
+      tower.type = towerType;
+      tower.level = level;
+      tower.upgradeGold = getTowerBuildCost(towerType, level) - TOWER_DEFINITIONS[towerType].cost;
+      tower.variant = this.progression[tower.seatId].paths[towerType] ?? null;
+      // Same entity and occupied cell: preserve breach targets, path blocking and existing damage.
+      tower.health = Math.min(tower.health, this.baseStats(tower).maxHealth);
+      this.cooldowns.delete(tower.id);
+      this.burst.delete(tower.id);
+      this.balance?.register(tower.id, seatId, towerType);
+    }
+    if (!this.progression[seatId].builtTypes.includes(towerType))
+      this.progression[seatId].builtTypes.push(towerType);
+    this.refreshOffer(this.progression[seatId]);
+    return this.ok(
+      'Converted ' +
+        walls.length +
+        ' Walls to ' +
+        TOWER_DEFINITIONS[towerType].name +
+        ' for ' +
+        cost +
+        ' gold.',
+    );
+  }
   sellTower(seatId: number, id: string): Outcome {
     if (!this.isSeatActive(seatId))
       return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
@@ -483,7 +778,9 @@ export class GameSimulation {
       return this.fail('NOT_YOUR_TOWER', 'You can only sell your seat’s towers.');
     const refund = getTowerRefund(this.towers[index]);
     this.removeTower(this.towers[index], false);
-    this.gold[seatId] += refund;
+    this.gold[seatId] = this.village
+      ? this.bounded(this.gold[seatId] + refund)
+      : this.gold[seatId] + refund;
     return this.ok(`Tower sold for ${refund} gold.`);
   }
   private removeTower(tower: BuiltTower, destroyed: boolean) {
@@ -650,7 +947,10 @@ export class GameSimulation {
     return stats;
   }
   private slow(
-    enemy: Pick<LiveEnemy, 'x' | 'y' | 'chillTicks' | 'freezeTicks' | 'species' | 'goalId'>,
+    enemy: Pick<
+      LiveEnemy,
+      'x' | 'y' | 'chillTicks' | 'freezeTicks' | 'species' | 'goalId' | 'monsterLevel'
+    >,
   ) {
     let strength = 0,
       slowSourceId: string | null = null;
@@ -670,7 +970,9 @@ export class GameSimulation {
       speedMultiplier:
         enemy.freezeTicks > 0
           ? 0
-          : 1 - Math.min(0.5, strength) * (1 - ENEMY_DEFINITIONS[enemy.species].slowResistance),
+          : 1 -
+            Math.min(0.5, strength) *
+              (1 - getVillageEnemyTraits(enemy.species, enemy.monsterLevel ?? 1).slowResistance),
       slowSourceId,
     };
   }
@@ -918,7 +1220,7 @@ export class GameSimulation {
       return this.fail('SEAT_ELIMINATED', 'This seat cannot act in this match.');
     const seat = this.progression[seatId];
     const offer = seat.offer;
-    if (!offer || offer.id !== offerId || this.wave > offer.expiresAfterWave)
+    if (!offer || offer.id !== offerId || (!this.village && this.wave > offer.expiresAfterWave))
       return this.fail('STALE_OFFER', 'That reward offer has expired or was already chosen.');
     if (seat.rerollsRemaining <= 0)
       return this.fail('NO_REROLLS', 'This seat has used all three rerolls for this run.');
@@ -965,7 +1267,7 @@ export class GameSimulation {
       return this.fail('INVALID_SEAT', 'That seat is not active.');
     if (!seat.offer || seat.offer.id !== offerId)
       return this.fail('STALE_OFFER', 'That reward offer has expired or was already chosen.');
-    if (this.wave > seat.offer.expiresAfterWave)
+    if (!this.village && this.wave > seat.offer.expiresAfterWave)
       return this.fail('STALE_OFFER', 'That reward offer has expired.');
     const choice = seat.offer.choices.find((choice) => choice.id === choiceId);
     if (!choice) return this.fail('INVALID_CHOICE', 'Choose one of the offered rewards.');
@@ -1014,6 +1316,10 @@ export class GameSimulation {
     }
     seat.offer = null;
     seat.lastReward = { name, automatic };
+    if (this.village) {
+      this.gold[seatId] = this.bounded(this.gold[seatId]);
+      this.showVillageReward(seatId);
+    }
     return this.ok(`${name} selected.`);
   }
 
@@ -1028,7 +1334,10 @@ export class GameSimulation {
     if (enemy.health <= 0 || amount <= 0 || !this.canAffect(seatId, enemy)) return;
     const effective = Math.min(
       enemy.health,
-      amount * (direct ? 1 - ENEMY_DEFINITIONS[enemy.species].armorPercent : 1),
+      amount *
+        (direct
+          ? 1 - getVillageEnemyTraits(enemy.species, enemy.monsterLevel ?? 1).armorPercent
+          : 1),
     );
     enemy.health -= effective;
     this.balance?.damage(towerId, effective);
@@ -1047,7 +1356,27 @@ export class GameSimulation {
     this.bountyCarry[seatId] %= 100;
     const item = source?.item ? (ITEM_DEFINITIONS[source.item].bonuses as StatBonuses) : undefined;
     const bounty = enemy.bounty + extra + (item?.killGold ?? 0);
-    this.gold[seatId] += bounty;
+    this.gold[seatId] = this.village
+      ? this.bounded(this.gold[seatId] + bounty)
+      : this.gold[seatId] + bounty;
+    if (this.village && enemy.senderSeatId !== undefined && this.isSeatActive(enemy.senderSeatId)) {
+      const sender = enemy.senderSeatId;
+      this.villageKilled[sender]++;
+      const cardKey = (enemy.monsterLevel ?? 1) + ':' + enemy.species;
+      const previousKills = this.villageCardKills[sender].get(cardKey) ?? 0;
+      if (previousKills < VILLAGE_CARD_KILLS) {
+        const kills = previousKills + 1;
+        this.villageCardKills[sender].set(cardKey, kills);
+        if (kills === VILLAGE_CARD_KILLS) this.queueVillageReward(sender, false);
+      }
+      if (enemy.kind === 'boss') {
+        const key = (enemy.monsterLevel ?? 1) + ':' + enemy.species;
+        if (!this.villageBossClaims[sender].has(key)) {
+          this.villageBossClaims[sender].add(key);
+          this.queueVillageReward(sender, true);
+        }
+      }
+    }
     this.balance?.kill(towerId, seatId, bounty);
     this.event('kill', enemy.x, enemy.y);
   }
@@ -1110,10 +1439,25 @@ export class GameSimulation {
     }
     if (this.phase !== 'wave') return false;
     this.tick++;
+    this.villageRelayed.clear();
     this.balance?.tick();
+    if (this.village) {
+      for (const seat of this.seatLives) {
+        if (seat.status !== 'alive') continue;
+        if (this.tick % VILLAGE_INCOME_TICKS === 0)
+          this.gold[seat.seatId] = this.bounded(
+            this.gold[seat.seatId] +
+              this.villageIncome[seat.seatId] +
+              this.income(seat.seatId, 'waveGold'),
+          );
+        const offer = this.progression[seat.seatId].offer;
+        if (offer?.expiresAtTick !== undefined && this.tick >= offer.expiresAtTick)
+          this.automaticVillageReward(seat.seatId);
+      }
+    }
     const wave = this.definition();
     this.spawnClock -= SIMULATION_STEP;
-    while (this.remaining > 0 && this.spawnClock <= 1e-9) {
+    while (!this.village && this.remaining > 0 && this.spawnClock <= 1e-9) {
       const lanes = this.competitive
         ? [...this.laneRemaining].filter(([, n]) => n > 0).map(([id]) => id)
         : [null];
@@ -1170,7 +1514,7 @@ export class GameSimulation {
           enemy.maxHealth,
           enemy.health +
             enemy.maxHealth *
-              ENEMY_DEFINITIONS[enemy.species].regenerationPercent *
+              getVillageEnemyTraits(enemy.species, enemy.monsterLevel ?? 1).regenerationPercent *
               SIMULATION_STEP,
         );
     this.stepAbilities();
@@ -1266,7 +1610,18 @@ export class GameSimulation {
     this.enemies = this.enemies.filter((e) => e.health > 0);
     const survivors: LiveEnemy[] = [];
     for (const enemy of this.enemies) {
-      if (this.competitive && !this.isSeatActive(this.laneSeat(enemy.goalId)!)) continue;
+      if (this.village && this.villageRelayed.has(enemy)) {
+        survivors.push(enemy);
+        continue;
+      }
+      if (this.competitive && !this.isSeatActive(this.laneSeat(enemy.goalId)!)) {
+        if (!this.village) continue;
+        const next = this.nextVillageSeat(this.laneSeat(enemy.goalId)!);
+        if (next === null) continue;
+        this.relayVillageEnemy(enemy, next);
+        survivors.push(enemy);
+        continue;
+      }
       const goal = this.map.goals.find((goal) => goal.id === enemy.goalId)!.tile;
       enemy.attackCooldown = Math.max(0, enemy.attackCooldown - SIMULATION_STEP);
       let movement = enemy.speed * this.slow(enemy).speedMultiplier * SIMULATION_STEP;
@@ -1332,18 +1687,34 @@ export class GameSimulation {
         const life = this.competitive ? this.seatLives[this.laneSeat(enemy.goalId)!] : null;
         this.balance?.leak(Math.min(life?.lives ?? this.lives, enemy.leakDamage));
         if (life) {
+          const lostLives = Math.min(life.lives, enemy.leakDamage);
           life.lives = Math.max(0, life.lives - enemy.leakDamage);
+          if (this.village && this.initialRoster.length >= 2 && enemy.senderSeatId !== undefined) {
+            const sender = this.seatLives[enemy.senderSeatId];
+            if (sender?.status === 'alive') {
+              sender.lives += lostLives;
+              sender.maxLives = Math.max(sender.maxLives, sender.lives);
+            }
+          }
           if (life.lives === 0) {
             life.status = 'eliminated';
             life.eliminatedWave = this.wave;
             life.eliminatedTick = this.tick;
             this.progression[life.seatId].offer = null;
+            if (this.village) this.eliminateVillageSeat(life.seatId);
             this.remaining -= this.laneRemaining.get(life.seatId) ?? 0;
             this.laneRemaining.delete(life.seatId);
           }
         } else this.lives -= enemy.leakDamage;
         this.leaks++;
-        this.event('leak', enemy.x, enemy.y);
+        this.event('leak', goal[0], goal[1]);
+        if (this.village) {
+          const next = this.nextVillageSeat(life!.seatId);
+          if (next !== null) {
+            this.relayVillageEnemy(enemy, next);
+            survivors.push(enemy);
+          }
+        }
         if (!this.competitive && this.lives <= 0) {
           this.lives = 0;
           this.currentPhase = 'defeat';
@@ -1365,6 +1736,7 @@ export class GameSimulation {
         this.groundEffects = [];
         this.remaining = 0;
         for (const seat of this.progression) seat.offer = null;
+        if (this.village) this.villageRewards = this.villageRewards.map(() => []);
         return true;
       }
     }
@@ -1376,7 +1748,7 @@ export class GameSimulation {
       return true;
     }
     if (this.simulationError) return true;
-    if (this.remaining === 0 && this.enemies.length === 0) {
+    if (!this.village && this.remaining === 0 && this.enemies.length === 0) {
       this.resolveRewards();
       this.groundEffects = [];
       this.burst.clear();
@@ -1398,7 +1770,45 @@ export class GameSimulation {
   }
   getState(): GameplayState {
     return structuredClone({
-      mode: this.competitive ? 'competitive' : 'team',
+      mode: this.village ? 'village-wars' : this.competitive ? 'competitive' : 'team',
+      villageWars: this.village
+        ? {
+            incomeTicks: VILLAGE_INCOME_TICKS - (this.tick % VILLAGE_INCOME_TICKS),
+            incomePeriodTicks: VILLAGE_INCOME_TICKS,
+            rewardChoiceTicks: VILLAGE_REWARD_TICKS,
+            seats: this.seatLives.map((seat) => ({
+              seatId: seat.seatId,
+              monsterLevel: this.villageMonsterLevels[seat.seatId],
+              monsterUpgradeCost: getVillageMonsterUpgradeCost(
+                this.villageMonsterLevels[seat.seatId],
+              ),
+              bossSendsAtLevel: this.villageBossSends[seat.seatId],
+              bossRewardsClaimed: VILLAGE_SEND_TYPES.filter((type) =>
+                this.villageBossClaims[seat.seatId].has(
+                  this.villageMonsterLevels[seat.seatId] + ':' + type,
+                ),
+              ),
+              income:
+                seat.status === 'eliminated' || seat.status === 'inactive'
+                  ? 0
+                  : this.bounded(
+                      this.villageIncome[seat.seatId] + this.income(seat.seatId, 'waveGold'),
+                    ),
+              sent: this.villageSent[seat.seatId],
+              sentKilled: this.villageKilled[seat.seatId],
+              cardRewards: VILLAGE_SEND_TYPES.map((monsterType) => {
+                const key = this.villageMonsterLevels[seat.seatId] + ':' + monsterType;
+                const kills = this.villageCardKills[seat.seatId].get(key) ?? 0;
+                return { monsterType, kills, claimed: kills >= VILLAGE_CARD_KILLS };
+              }),
+              bossCooldownTicks: Math.max(0, this.villageBossReady[seat.seatId] - this.tick),
+              nextSeatId: seat.status === 'alive' ? this.nextVillageSeat(seat.seatId) : null,
+              pendingRewards:
+                this.villageRewards[seat.seatId].length +
+                (this.progression[seat.seatId].offer ? 1 : 0),
+            })),
+          }
+        : null,
       seatLives: this.seatLives,
       winnerSeatIds: this.winnerSeatIds,
       groundEffects: this.groundEffects.map(({ towerId, power, ...effect }) => effect),

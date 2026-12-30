@@ -53,3 +53,13 @@ npm run test:balance
 ```
 
 Short browser cases are `tests/browser/tower-upgrades.spec.ts` and `tests/browser/balance-workbench.spec.ts`. Run only the relevant checkpoint when iterating. Full fifteen-wave balance and multiplayer fairness still need playtesting.
+
+
+## Type-wide minimum levels - 2026-12-30
+
+A small button below each upgradeable tower button raises that type's minimum by one level in all modes and displays its current total cost. There is no target-level selector. The purchase atomically sums the existing individual level costs for every owned tower below the target, leaves higher-level towers and current health unchanged, and sets the minimum level of future builds. Each future build pays base construction plus every level from 1 to that minimum; paid spending is included in sale refunds. Selecting a minimum with no matching towers costs zero now and defers the full cost to construction. Minimums belong to seats, survive takeover, and reset on rematch. Level 20 remains the ceiling; Walls remain unupgradeable. Build-button stats now reflect the minimum; card comparison footers remain at level 1. The local workbench action API accepts upgradeTowerType as well; its existing separate inspection UI stays available. Current base Watchtower cost is 10 gold, so buying levels 2 and 3 costs 10+16=26, and a new level-3 Watchtower costs 36 gold.
+
+
+## Convert existing Walls - 2026-12-30
+
+The Walls conversion button beside each type's minimum upgrade converts all currently built own Walls in place, using the destination's current minimum level and existing evolution. Net cost is the sum of full destination construction prices minus normal Wall refunds. A base Wall costs3 and refunds2, so four level1 Watchtower conversions cost32 gold; four level1 Lobber conversions cost92 gold. Converted towers record the full target paid levels for later refunds, while retaining original health and identity. Whole batches reject if unaffordable. New Wall construction stays at the ordinary3gold and level1, with no automatic future conversion. The workbench action API accepts convertWalls(towerType).
